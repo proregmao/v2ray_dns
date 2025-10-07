@@ -1,0 +1,43 @@
+# 测试专用配置文件 - 不需要sudo权限
+server:
+  listen_address: "127.0.0.1"  # 只监听本地
+  preferred_ports: [9053, 10053, 11053]
+  enable_iptables_redirect: false  # 禁用iptables重定向
+  enable_dns_takeover: false       # 禁用DNS接管（不需要sudo）
+
+routing:
+  enable_smart_routing: true
+  geosite_path: "geosite.dat"
+  custom_rules:
+    - domain: "baidu.com"
+      action: "direct"
+    - domain: "google.com" 
+      action: "remote"
+    - domain: "github.com"
+      action: "remote"
+
+upstream:
+  direct_dns:
+    - "114.114.114.114:53"
+    - "223.5.5.5:53"
+  remote_dns:
+    - "8.8.8.8:53"
+    - "1.1.1.1:53"
+  query_strategy: "fastest_response"
+  query_timeout_ms: 5000
+
+cache:
+  dns_cache_size: 1000
+  dns_cache_ttl_seconds: 300
+  classification_cache_size: 500
+  classification_cache_ttl_seconds: 3600
+  geoip_cache_size: 200
+  geoip_cache_ttl_seconds: 1800
+
+logging:
+  level: "info"
+  file_enabled: false
+  json_format: false
+  show_target: true
+  show_location: false
+  enable_color: true

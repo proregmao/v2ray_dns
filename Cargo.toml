@@ -1,0 +1,123 @@
+[package]
+name = "smart-dns-server"
+version = "0.1.0"
+edition = "2021"
+authors = ["Smart DNS Team"]
+description = "Linux智能DNS分流服务器，基于v2rayN算法实现智能域名分流"
+license = "MIT"
+repository = "https://github.com/your-repo/smart-dns-server"
+keywords = ["dns", "proxy", "geosite", "linux", "v2ray"]
+categories = ["network-programming", "command-line-utilities"]
+
+[dependencies]
+# 异步运行时
+tokio = { version = "1.0", features = ["full"] }
+
+# DNS服务器框架
+trust-dns-server = "0.23"
+trust-dns-client = "0.23"
+trust-dns-proto = "0.23"
+
+
+
+# 配置和序列化
+serde = { version = "1.0", features = ["derive"] }
+serde_yaml = "0.9"
+serde_json = "1.0"
+
+# 网络和IP处理
+ipnet = "2.9"
+cidr = "0.2"
+
+# 正则表达式
+regex = "1.10"
+
+# 随机数生成
+rand = "0.8"
+
+# 缓存
+lru = "0.12"
+
+# 日志和追踪
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# 错误处理
+anyhow = "1.0"
+thiserror = "1.0"
+
+# 并发和同步
+parking_lot = "0.12"
+arc-swap = "1.6"
+
+# 时间处理
+chrono = { version = "0.4", features = ["serde"] }
+
+# 系统路径
+dirs = "5.0"
+
+# 异步工具
+futures = "0.3"
+
+# 异步trait支持
+async-trait = "0.1"
+
+# Linux专用依赖
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = "0.27"
+
+[dev-dependencies]
+# 测试框架
+tokio-test = "0.4"
+tempfile = "3.8"
+
+[profile.release]
+# 优化配置
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[[example]]
+name = "port_manager_demo"
+path = "examples/port_manager_demo.rs"
+
+[[example]]
+name = "iptables_demo"
+path = "examples/iptables_demo.rs"
+
+[[example]]
+name = "port_and_iptables_demo"
+path = "examples/port_and_iptables_demo.rs"
+
+[[example]]
+name = "redirect_scenario_demo"
+path = "examples/redirect_scenario_demo.rs"
+
+[[example]]
+name = "dns_manager_demo"
+path = "examples/dns_manager_demo.rs"
+
+[[example]]
+name = "dns_manager_basic_demo"
+path = "examples/dns_manager_basic_demo.rs"
+
+[[example]]
+name = "signal_handler_demo"
+path = "examples/signal_handler_demo.rs"
+
+[[example]]
+name = "signal_handler_interactive_demo"
+path = "examples/signal_handler_interactive_demo.rs"
+
+[[example]]
+name = "integrated_system_demo"
+path = "examples/integrated_system_demo.rs"
+
+[[example]]
+name = "domain_classifier_demo"
+path = "examples/domain_classifier_demo.rs"
+
+[[example]]
+name = "expected_ip_validator_demo"
+path = "examples/expected_ip_validator_demo.rs"

@@ -1,0 +1,79 @@
+# Smart DNS Server 配置文件
+# Linux智能DNS分流服务器配置
+
+# DNS服务器配置
+server:
+  # 监听地址
+  listen: "0.0.0.0"
+  # 首选端口列表（按优先级排序）
+  preferred_ports: [53, 5353, 8053, 9053, 1053, 2053, 10053]
+  # 是否启用iptables重定向（当53端口被占用时）
+  enable_iptables_redirect: true
+
+# 智能分流配置
+routing:
+  # 是否启用智能分流
+  enabled: true
+  # GeoSite数据库路径（可选，如果不指定则使用内置规则）
+  geosite_db_path: null
+  # 是否启用期望IP验证
+  enable_expected_ip_check: true
+  # 自定义分流规则
+  custom_rules:
+    # 示例：百度相关域名使用直连DNS
+    - name: "百度服务"
+      pattern: "baidu.com"
+      rule_type: "domain-suffix"
+      dns_type: "direct"
+      priority: 100
+    
+    # 示例：Google服务使用远程DNS
+    - name: "Google服务"
+      pattern: "google.com"
+      rule_type: "domain-suffix"
+      dns_type: "remote"
+      priority: 100
+    
+    # 示例：GitHub使用远程DNS
+    - name: "GitHub"
+      pattern: "github.com"
+      rule_type: "domain-suffix"
+      dns_type: "remote"
+      priority: 100
+
+# 上游DNS服务器配置
+upstream:
+  # 直连DNS服务器（用于国内域名）
+  direct_dns:
+    - "114.114.114.114:53"    # 114DNS
+    - "223.5.5.5:53"          # 阿里DNS
+    - "119.29.29.29:53"       # 腾讯DNS
+  
+  # 远程DNS服务器（用于国外域名）
+  remote_dns:
+    - "8.8.8.8:53"            # Google DNS
+    - "1.1.1.1:53"            # Cloudflare DNS
+    - "208.67.222.222:53"     # OpenDNS
+  
+  # 查询超时时间（秒）
+  timeout: 5
+  # 重试次数
+  retry_count: 2
+
+# 缓存配置
+cache:
+  # 是否启用缓存
+  enabled: true
+  # 缓存大小（条目数）
+  size: 10000
+  # 缓存TTL（秒）
+  ttl: 300
+
+# 日志配置
+logging:
+  # 日志级别：trace, debug, info, warn, error
+  level: "info"
+  # 是否启用文件日志
+  file_enabled: false
+  # 日志文件路径（如果启用文件日志）
+  file_path: null
