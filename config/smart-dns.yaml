@@ -9,6 +9,8 @@ server:
   preferred_ports: [53, 5353, 8053, 9053, 1053, 2053, 10053]
   # 是否启用iptables重定向（当53端口被占用时）
   enable_iptables_redirect: true
+  # 是否自动接管系统DNS设置（需要sudo权限）
+  enable_dns_takeover: false
 
 # 智能分流配置
 routing:

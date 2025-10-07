@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
+use trust_dns_proto::op::{Message, ResponseCode};
+use trust_dns_proto::rr::{Name, RecordType};
 
 use crate::classifier::DomainCategory;
 use super::resolver::{DnsResolver, DnsQuery, DnsResponse};
@@ -304,9 +306,11 @@ impl UpstreamDnsManager {
                 .with_categories(vec![DomainCategory::Proxy]),
         ];
         
-        // 通用DNS服务器
+        // 通用DNS服务器（移除本地DNS避免循环引用）
         let default_servers = vec![
-            UpstreamDnsServer::new("本地DNS".to_string(), "127.0.0.1:53".parse()?)
+            // 注意：不使用127.0.0.1:53避免循环引用
+            // 使用备用的公共DNS服务器
+            UpstreamDnsServer::new("备用DNS".to_string(), "114.114.114.114:53".parse()?)
                 .with_priority(100)
                 .with_weight(50)
                 .with_categories(vec![DomainCategory::Default]),
@@ -323,8 +327,54 @@ impl UpstreamDnsManager {
         Ok(())
     }
 
-    /// 执行DNS查询
+    /// 执行DNS查询（用于DNS处理器）
     pub async fn query(
+        &self,
+        domain: &str,
+        query_type: RecordType,
+        strategy: QueryStrategy,
+    ) -> Result<Message> {
+        debug!("🔍 DNS查询: {} {} (策略: {:?})", domain, query_type, strategy);
+
+        // 根据域名分类选择合适的DNS服务器
+        let category = self.determine_category_from_domain(domain);
+
+        // 创建DnsQuery
+        let dns_query = match query_type {
+            RecordType::A => DnsQuery::a(domain.to_string()),
+            RecordType::AAAA => DnsQuery::aaaa(domain.to_string()),
+            RecordType::CNAME => DnsQuery::new(domain.to_string(), super::resolver::QueryType::CNAME),
+            RecordType::MX => DnsQuery::new(domain.to_string(), super::resolver::QueryType::MX),
+            RecordType::TXT => DnsQuery::new(domain.to_string(), super::resolver::QueryType::TXT),
+            _ => DnsQuery::a(domain.to_string()), // 默认使用A记录查询
+        };
+
+        // 执行查询
+        match self.query_with_strategy(&dns_query, &category, &strategy).await {
+            Ok(query_result) => {
+                // 将DnsResponse转换为trust_dns_proto::Message
+                self.convert_to_message(&query_result.response, domain, query_type)
+            }
+            Err(e) => {
+                warn!("DNS查询失败: {} {} - {}", domain, query_type, e);
+
+                // 创建SERVFAIL响应
+                let mut response = Message::new();
+                response.set_id(12345);
+                response.set_response_code(ResponseCode::ServFail);
+
+                // 添加查询部分
+                let name = Name::from_ascii(domain)?;
+                let query = trust_dns_proto::op::Query::query(name, query_type);
+                response.add_query(query);
+
+                Ok(response)
+            }
+        }
+    }
+
+    /// 执行DNS查询（原有方法）
+    pub async fn query_legacy(
         &self,
         query: &DnsQuery,
         category: &DomainCategory,
@@ -621,6 +671,87 @@ impl UpstreamDnsManager {
         stats.failed_queries = 0;
         stats.avg_response_time = Duration::from_millis(0);
         stats.server_stats.clear();
+    }
+
+    /// 根据域名确定分类（简单实现）
+    fn determine_category_from_domain(&self, domain: &str) -> DomainCategory {
+        // 简单的域名分类逻辑
+        let domain_lower = domain.to_lowercase();
+
+        // 中国域名
+        if domain_lower.ends_with(".cn") ||
+           domain_lower.contains("baidu") ||
+           domain_lower.contains("qq.com") ||
+           domain_lower.contains("taobao") ||
+           domain_lower.contains("alipay") {
+            return DomainCategory::Direct;
+        }
+
+        // 国外域名
+        if domain_lower.contains("google") ||
+           domain_lower.contains("facebook") ||
+           domain_lower.contains("twitter") ||
+           domain_lower.contains("github") ||
+           domain_lower.contains("youtube") {
+            return DomainCategory::Proxy;
+        }
+
+        // 默认分类
+        DomainCategory::Default
+    }
+
+    /// 将DnsResponse转换为trust_dns_proto::Message
+    fn convert_to_message(&self, dns_response: &DnsResponse, domain: &str, query_type: RecordType) -> Result<Message> {
+        use trust_dns_proto::rr::{Record, RData};
+        use std::net::{Ipv4Addr, Ipv6Addr};
+
+        let mut message = Message::new();
+        message.set_id(12345); // 临时ID
+        message.set_response_code(ResponseCode::NoError);
+        message.set_recursion_available(true);
+
+        // 添加查询部分
+        let name = Name::from_ascii(domain)?;
+        let query = trust_dns_proto::op::Query::query(name.clone(), query_type);
+        message.add_query(query);
+
+        // 添加答案记录
+        for record in &dns_response.records {
+            match query_type {
+                RecordType::A => {
+                    if let Ok(ipv4) = record.value.parse::<Ipv4Addr>() {
+                        let rdata = RData::A(trust_dns_proto::rr::rdata::A(ipv4));
+                        let dns_record = Record::from_rdata(name.clone(), 300, rdata);
+                        message.add_answer(dns_record);
+                    }
+                }
+                RecordType::AAAA => {
+                    if let Ok(ipv6) = record.value.parse::<Ipv6Addr>() {
+                        let rdata = RData::AAAA(trust_dns_proto::rr::rdata::AAAA(ipv6));
+                        let dns_record = Record::from_rdata(name.clone(), 300, rdata);
+                        message.add_answer(dns_record);
+                    }
+                }
+                RecordType::CNAME => {
+                    if let Ok(cname) = Name::from_ascii(&record.value) {
+                        let rdata = RData::CNAME(trust_dns_proto::rr::rdata::CNAME(cname));
+                        let dns_record = Record::from_rdata(name.clone(), 300, rdata);
+                        message.add_answer(dns_record);
+                    }
+                }
+                _ => {
+                    // 对于其他类型，尝试解析为A记录
+                    if let Ok(ipv4) = record.value.parse::<Ipv4Addr>() {
+                        let rdata = RData::A(trust_dns_proto::rr::rdata::A(ipv4));
+                        let dns_record = Record::from_rdata(name.clone(), 300, rdata);
+                        message.add_answer(dns_record);
+                    }
+                }
+            }
+        }
+
+        debug!("转换DNS响应: {} -> {} 条记录", domain, message.answers().len());
+        Ok(message)
     }
 }
 

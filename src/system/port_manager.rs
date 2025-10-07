@@ -4,7 +4,7 @@
 
 use anyhow::Result;
 use std::net::{SocketAddr, UdpSocket};
-use tracing::{info, warn, debug};
+use tracing::{info, warn, debug, error};
 
 /// 端口管理器
 ///
@@ -41,24 +41,32 @@ impl PortManager {
     /// 查找可用端口，优先使用53
     pub async fn find_available_port(&mut self) -> Result<u16> {
         info!("🔍 开始查找可用DNS端口...");
+        info!("📋 预设端口列表: {:?}", self.preferred_ports);
 
         for &port in &self.preferred_ports {
-            debug!("检查端口 {} 是否可用", port);
+            info!("🔍 检查端口 {} 是否可用", port);
 
-            if self.is_port_available(port)? {
-                self.selected_port = Some(port);
-                self.needs_redirect = port != 53;
+            match self.is_port_available(port) {
+                Ok(true) => {
+                    self.selected_port = Some(port);
+                    self.needs_redirect = port != 53;
 
-                if port == 53 {
-                    info!("✅ 使用标准DNS端口: {}", port);
-                } else {
-                    info!("✅ 53端口被占用，使用备用端口: {}", port);
-                    warn!("⚠️  将需要设置iptables重定向: 53 -> {}", port);
+                    if port == 53 {
+                        info!("✅ 使用标准DNS端口: {}", port);
+                    } else {
+                        info!("✅ 53端口被占用，使用备用端口: {}", port);
+                        warn!("⚠️  将需要设置iptables重定向: 53 -> {}", port);
+                    }
+
+                    return Ok(port);
                 }
-
-                return Ok(port);
-            } else {
-                debug!("❌ 端口 {} 不可用", port);
+                Ok(false) => {
+                    info!("❌ 端口 {} 不可用", port);
+                }
+                Err(e) => {
+                    error!("❌ 检查端口 {} 时发生错误: {}", port, e);
+                    return Err(e);
+                }
             }
         }
 
@@ -67,7 +75,8 @@ impl PortManager {
 
     /// 检查指定端口是否可用
     fn is_port_available(&self, port: u16) -> Result<bool> {
-        let addr: SocketAddr = format!("127.0.0.1:{}", port).parse()?;
+        // 使用0.0.0.0来检测端口，与实际绑定地址一致
+        let addr: SocketAddr = format!("0.0.0.0:{}", port).parse()?;
 
         match UdpSocket::bind(addr) {
             Ok(_) => {
@@ -79,8 +88,12 @@ impl PortManager {
                     debug!("端口 {} 被占用", port);
                     Ok(false)
                 } else if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    warn!("端口 {} 需要root权限，跳过", port);
-                    Ok(false)
+                    if port < 1024 {
+                        warn!("端口 {} 需要root权限，跳过", port);
+                        Ok(false)
+                    } else {
+                        Err(anyhow::anyhow!("检查端口 {} 权限被拒绝: {}", port, e))
+                    }
                 } else {
                     Err(anyhow::anyhow!("检查端口 {} 失败: {}", port, e))
                 }

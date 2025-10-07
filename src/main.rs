@@ -59,7 +59,7 @@ impl SmartDnsApp {
         let config = Self::load_config().await?;
 
         // 初始化组件
-        let port_manager = PortManager::new();
+        let port_manager = PortManager::with_ports(config.server.preferred_ports.clone());
         let signal_handler = SignalHandler::new();
         let stats_manager = Arc::new(RwLock::new(StatsManager::new()));
 
@@ -134,7 +134,11 @@ impl SmartDnsApp {
         }
 
         // 3. 初始化DNS管理器（如果需要接管系统DNS）
-        self.init_dns_manager().await?;
+        if self.config.server.enable_dns_takeover {
+            self.init_dns_manager().await?;
+        } else {
+            info!("🌐 DNS接管功能已禁用，跳过DNS管理器初始化");
+        }
 
         // 4. 初始化DNS服务器核心组件
         self.init_dns_server().await?;
@@ -156,8 +160,13 @@ impl SmartDnsApp {
     async fn init_port_manager(&mut self) -> Result<()> {
         LogUtils::log_component_init("端口管理器", false);
 
-        let port = self.port_manager.find_available_port().await
-            .context("无法找到可用端口")?;
+        let port = match self.port_manager.find_available_port().await {
+            Ok(port) => port,
+            Err(e) => {
+                error!("端口管理器初始化失败: {}", e);
+                return Err(e);
+            }
+        };
 
         self.actual_port = Some(port);
         LogUtils::log_port_info(port, self.config.server.preferred_ports.contains(&port));
@@ -222,8 +231,10 @@ impl SmartDnsApp {
 
         // 创建上游DNS管理器
         let upstream_manager = UpstreamDnsManager::new();
-        // 注意：由于UpstreamDnsManager的接口限制，这里暂时使用默认配置
-        // 在实际使用时，可以通过配置文件或其他方式来配置上游DNS服务器
+
+        // 加载默认DNS服务器
+        upstream_manager.load_default_servers().await
+            .context("加载默认DNS服务器失败")?;
 
         // 创建IP验证器
         let ip_validator = ExpectedIpValidator::new()
@@ -249,7 +260,7 @@ impl SmartDnsApp {
         );
 
         // 创建DNS服务器
-        let dns_server = SmartDnsServer::new(actual_port).await
+        let dns_server = SmartDnsServer::new_with_stats(actual_port, self.stats_manager.clone()).await
             .context("创建DNS服务器失败")?;
 
         self.dns_server = Some(dns_server);
@@ -313,18 +324,13 @@ impl SmartDnsApp {
     async fn start_dns_server(&mut self) -> Result<()> {
         info!("🌐 启动DNS服务器...");
 
-        if let Some(ref dns_server) = self.dns_server {
-            // 在后台启动DNS服务器
-            let server_handle = {
-                let server_port = dns_server.get_port();
-                tokio::spawn(async move {
-                    let mut server = SmartDnsServer::new(server_port).await
-                        .expect("重新创建DNS服务器失败");
-                    if let Err(e) = server.run().await {
-                        error!("DNS服务器运行失败: {}", e);
-                    }
-                })
-            };
+        if let Some(mut dns_server) = self.dns_server.take() {
+            // 在后台启动DNS服务器（使用已创建的实例）
+            let server_handle = tokio::spawn(async move {
+                if let Err(e) = dns_server.run().await {
+                    error!("DNS服务器运行失败: {}", e);
+                }
+            });
 
             // 启动系统监控器
             if let Some(ref monitor) = self.system_monitor {

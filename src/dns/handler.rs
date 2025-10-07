@@ -170,30 +170,32 @@ impl DnsRequestHandler {
         &self,
         domain: &str,
         query_type: RecordType,
-        _strategy: QueryStrategy,
+        strategy: QueryStrategy,
     ) -> Result<Message> {
-        debug!("查询上游DNS: {} {}", domain, query_type);
+        debug!("查询上游DNS: {} {} (策略: {:?})", domain, query_type, strategy);
 
-        // 暂时返回一个简单的响应，后续需要集成真实的上游DNS查询
-        let mut response = Message::new();
-        response.set_id(12345); // 临时ID
-        response.set_response_code(ResponseCode::NoError);
+        // 使用上游DNS管理器进行真实查询
+        match self.upstream_manager.query(domain, query_type, strategy).await {
+            Ok(response) => {
+                debug!("上游DNS查询成功: {} {}", domain, query_type);
+                Ok(response)
+            }
+            Err(e) => {
+                warn!("上游DNS查询失败: {} {} - {}", domain, query_type, e);
 
-        // 添加一个示例A记录响应
-        if query_type == RecordType::A {
-            use trust_dns_proto::rr::{Record, RData};
-            use std::net::Ipv4Addr;
+                // 如果查询失败，创建一个SERVFAIL响应
+                let mut response = Message::new();
+                response.set_id(12345); // 临时ID
+                response.set_response_code(ResponseCode::ServFail);
 
-            let name = Name::from_ascii(domain)?;
-            let record = Record::from_rdata(
-                name,
-                300, // TTL
-                RData::A(trust_dns_proto::rr::rdata::A(Ipv4Addr::new(8, 8, 8, 8)))
-            );
-            response.add_answer(record);
+                // 添加查询部分
+                let name = Name::from_ascii(domain)?;
+                let query = Query::query(name, query_type);
+                response.add_query(query);
+
+                Ok(response)
+            }
         }
-
-        Ok(response)
     }
 
     /// 验证响应IP

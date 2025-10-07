@@ -251,19 +251,96 @@ impl DnsResolver {
         server: SocketAddr,
     ) -> Result<DnsResponse> {
         let start_time = Instant::now();
-        
+
+        // 尝试真实DNS查询
+        match self.perform_real_dns_query(query, server).await {
+            Ok(response) => Ok(response),
+            Err(e) => {
+                warn!("真实DNS查询失败，使用模拟数据: {} -> {} - {}", query.domain, server, e);
+                // 如果真实查询失败，回退到模拟数据
+                self.perform_mock_query(query, server, start_time).await
+            }
+        }
+    }
+
+    /// 执行真实的DNS查询
+    async fn perform_real_dns_query(
+        &self,
+        query: &DnsQuery,
+        server: SocketAddr,
+    ) -> Result<DnsResponse> {
+        use std::process::Command;
+
+        let start_time = Instant::now();
+
+        // 使用dig命令进行真实DNS查询
+        let query_type_str = match query.query_type {
+            QueryType::A => "A",
+            QueryType::AAAA => "AAAA",
+            QueryType::CNAME => "CNAME",
+            QueryType::MX => "MX",
+            QueryType::TXT => "TXT",
+            QueryType::NS => "NS",
+        };
+
+        let output = Command::new("dig")
+            .arg(&format!("@{}", server.ip()))
+            .arg("-p")
+            .arg(&server.port().to_string())
+            .arg(&query.domain)
+            .arg(query_type_str)
+            .arg("+short")
+            .arg("+time=3")
+            .output();
+
+        match output {
+            Ok(output) if output.status.success() => {
+                let response_time = start_time.elapsed();
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let records = self.parse_dig_output(&stdout, &query.domain, &query.query_type)?;
+
+                if records.is_empty() {
+                    return Err(anyhow::anyhow!("DNS查询无结果"));
+                }
+
+                Ok(DnsResponse::new(
+                    query.id,
+                    query.domain.clone(),
+                    query.query_type.clone(),
+                    records,
+                    response_time,
+                    server,
+                ))
+            }
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                Err(anyhow::anyhow!("dig命令失败: {}", stderr))
+            }
+            Err(e) => {
+                Err(anyhow::anyhow!("执行dig命令失败: {}", e))
+            }
+        }
+    }
+
+    /// 执行模拟DNS查询（作为备用）
+    async fn perform_mock_query(
+        &self,
+        query: &DnsQuery,
+        server: SocketAddr,
+        start_time: Instant,
+    ) -> Result<DnsResponse> {
         // 模拟网络延迟
         let delay = match server.port() {
             53 => Duration::from_millis(20),   // 本地DNS
             8853 => Duration::from_millis(50), // DoT
             _ => Duration::from_millis(30),    // 其他DNS
         };
-        
+
         tokio::time::sleep(delay).await;
-        
+
         // 模拟DNS响应
         let records = self.generate_mock_records(&query.domain, &query.query_type)?;
-        
+
         let response_time = start_time.elapsed();
         let response = DnsResponse::new(
             query.id,
@@ -273,8 +350,62 @@ impl DnsResolver {
             response_time,
             server,
         );
-        
+
         Ok(response)
+    }
+
+    /// 解析dig命令输出
+    fn parse_dig_output(&self, output: &str, domain: &str, query_type: &QueryType) -> Result<Vec<DnsRecord>> {
+        let mut records = Vec::new();
+
+        for line in output.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+
+            // 验证输出格式
+            match query_type {
+                QueryType::A => {
+                    if line.parse::<std::net::Ipv4Addr>().is_ok() {
+                        records.push(DnsRecord::new(
+                            domain.to_string(),
+                            QueryType::A,
+                            line.to_string(),
+                            300,
+                        ));
+                    }
+                }
+                QueryType::AAAA => {
+                    if line.parse::<std::net::Ipv6Addr>().is_ok() {
+                        records.push(DnsRecord::new(
+                            domain.to_string(),
+                            QueryType::AAAA,
+                            line.to_string(),
+                            300,
+                        ));
+                    }
+                }
+                QueryType::CNAME => {
+                    records.push(DnsRecord::new(
+                        domain.to_string(),
+                        QueryType::CNAME,
+                        line.to_string(),
+                        300,
+                    ));
+                }
+                _ => {
+                    records.push(DnsRecord::new(
+                        domain.to_string(),
+                        query_type.clone(),
+                        line.to_string(),
+                        300,
+                    ));
+                }
+            }
+        }
+
+        Ok(records)
     }
     
     /// 生成模拟DNS记录

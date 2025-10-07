@@ -28,6 +28,9 @@ pub struct ServerConfig {
     pub preferred_ports: Vec<u16>,
     /// 是否启用iptables重定向
     pub enable_iptables_redirect: bool,
+    /// 是否自动接管系统DNS设置
+    #[serde(default = "default_enable_dns_takeover")]
+    pub enable_dns_takeover: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -94,7 +97,8 @@ impl Default for SmartDnsConfig {
             server: ServerConfig {
                 listen: "0.0.0.0".to_string(),
                 preferred_ports: vec![53, 5353, 8053, 9053, 1053, 2053],
-                enable_iptables_redirect: true,
+                enable_iptables_redirect: false,  // 默认禁用，避免权限问题
+                enable_dns_takeover: false,
             },
             routing: RoutingConfig {
                 enabled: true,
@@ -240,6 +244,9 @@ impl SmartDnsConfig {
         }
         if let Ok(iptables) = env::var("SMART_DNS_IPTABLES") {
             self.server.enable_iptables_redirect = iptables.parse().unwrap_or(true);
+        }
+        if let Ok(dns_takeover) = env::var("SMART_DNS_TAKEOVER") {
+            self.server.enable_dns_takeover = dns_takeover.parse().unwrap_or(false);
         }
 
         // 日志配置
@@ -478,6 +485,7 @@ mod tests {
             listen: "127.0.0.1".to_string(),
             preferred_ports: vec![53, 5353],
             enable_iptables_redirect: true,
+            enable_dns_takeover: false,
         };
         assert!(valid_config.validate().is_ok());
 
@@ -486,6 +494,7 @@ mod tests {
             listen: "".to_string(),
             preferred_ports: vec![53],
             enable_iptables_redirect: true,
+            enable_dns_takeover: false,
         };
         assert!(invalid_config.validate().is_err());
 
@@ -494,6 +503,7 @@ mod tests {
             listen: "127.0.0.1".to_string(),
             preferred_ports: vec![],
             enable_iptables_redirect: true,
+            enable_dns_takeover: false,
         };
         assert!(invalid_config.validate().is_err());
 
@@ -502,6 +512,7 @@ mod tests {
             listen: "127.0.0.1".to_string(),
             preferred_ports: vec![0],
             enable_iptables_redirect: true,
+            enable_dns_takeover: false,
         };
         assert!(invalid_config.validate().is_err());
     }
@@ -688,6 +699,7 @@ mod tests {
                 listen: "192.168.1.1".to_string(),
                 preferred_ports: vec![8053, 9053],
                 enable_iptables_redirect: false,
+                enable_dns_takeover: true,
             },
             routing: RoutingConfig {
                 enabled: false,
@@ -767,4 +779,9 @@ mod tests {
         env::remove_var("SMART_DNS_FILE_LOG");
         env::remove_var("SMART_DNS_LOG_PATH");
     }
+}
+
+// 默认值函数
+fn default_enable_dns_takeover() -> bool {
+    false
 }

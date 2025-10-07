@@ -18,6 +18,10 @@ trust-dns-server = "0.23"
 trust-dns-client = "0.23"
 trust-dns-proto = "0.23"
 
+# 现代DNS库 (hickory-dns是trust-dns的继任者)
+hickory-client = "0.24"
+hickory-proto = "0.24"
+
 
 
 # 配置和序列化

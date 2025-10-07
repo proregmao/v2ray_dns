@@ -1,0 +1,101 @@
+# Smart DNS Server 配置文件 - DNS接管模式
+# Linux智能DNS分流服务器配置
+
+# DNS服务器配置
+server:
+  # 监听地址
+  listen: "0.0.0.0"
+  # 首选端口列表（按优先级排序）
+  preferred_ports: [53, 5353, 8053, 9053, 1053, 2053, 10053]
+  # 是否启用iptables重定向（当53端口被占用时）
+  enable_iptables_redirect: true
+  # 是否自动接管系统DNS设置（需要sudo权限）
+  enable_dns_takeover: true
+
+# 智能分流配置
+routing:
+  # 启用智能分流
+  enabled: true
+  # GeoSite数据库路径（使用内置规则）
+  geosite_db_path: null
+  # 启用期望IP验证
+  enable_expected_ip_check: true
+  # 自定义分流规则
+  custom_rules:
+    # 百度相关域名使用直连DNS
+    - name: "百度服务"
+      pattern: "baidu.com"
+      rule_type: "domain-suffix"
+      dns_type: "direct"
+      priority: 100
+    
+    # Google服务使用远程DNS
+    - name: "Google服务"
+      pattern: "google.com"
+      rule_type: "domain-suffix"
+      dns_type: "remote"
+      priority: 100
+    
+    # GitHub使用远程DNS
+    - name: "GitHub服务"
+      pattern: "github.com"
+      rule_type: "domain-suffix"
+      dns_type: "remote"
+      priority: 100
+
+# 上游DNS配置
+upstream:
+  # 直连DNS服务器（国内）
+  direct_dns:
+    - server: "223.5.5.5:53"
+      name: "阿里DNS"
+      timeout: 3
+      max_retries: 2
+    - server: "202.103.24.68:53"
+      name: "中国电信DNS"
+      timeout: 3
+      max_retries: 2
+    - server: "202.103.44.150:53"
+      name: "中国电信DNS2"
+      timeout: 3
+      max_retries: 2
+  
+  # 远程DNS服务器（国外）
+  remote_dns:
+    - server: "1.1.1.1:53"
+      name: "Cloudflare DNS"
+      timeout: 5
+      max_retries: 2
+    - server: "8.8.8.8:53"
+      name: "Google DNS"
+      timeout: 5
+      max_retries: 2
+    - server: "208.67.222.222:53"
+      name: "OpenDNS"
+      timeout: 5
+      max_retries: 2
+
+# 缓存配置
+cache:
+  # 启用缓存
+  enabled: true
+  # 缓存大小
+  max_size: 10000
+  # 默认TTL（秒）
+  default_ttl: 300
+  # 最小TTL（秒）
+  min_ttl: 60
+  # 最大TTL（秒）
+  max_ttl: 3600
+
+# 日志配置
+logging:
+  # 日志级别
+  level: "info"
+  # 日志格式
+  format: "human"
+  # 输出目标
+  targets:
+    - type: "console"
+    - type: "file"
+      path: "/var/log/smart-dns-server.log"
