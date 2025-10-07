@@ -108,12 +108,13 @@ impl Default for SmartDnsConfig {
             },
             upstream: UpstreamConfig {
                 direct_dns: vec![
-                    "114.114.114.114:53".to_string(),
                     "223.5.5.5:53".to_string(),
+                    "223.6.6.6:53".to_string(),
+                    "119.29.29.29:53".to_string(),
                 ],
                 remote_dns: vec![
-                    "8.8.8.8:53".to_string(),
                     "1.1.1.1:53".to_string(),
+                    "208.67.222.222:53".to_string(),
                 ],
                 timeout: 5,
                 retry_count: 2,

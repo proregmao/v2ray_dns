@@ -185,7 +185,7 @@ impl LinuxDnsManager {
             }
             DnsManagerType::ResolvConf => {
                 // 恢复默认的resolv.conf
-                let default_content = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n";
+                let default_content = "nameserver 1.1.1.1\nnameserver 208.67.222.222\n";
                 fs::write("/etc/resolv.conf", default_content).await?;
                 info!("✅ resolv.conf已恢复到默认状态");
             }

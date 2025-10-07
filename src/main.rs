@@ -230,37 +230,19 @@ impl SmartDnsApp {
             .context("创建域名分类器失败")?;
 
         // 创建上游DNS管理器
-        let upstream_manager = UpstreamDnsManager::new();
+        let upstream_manager = Arc::new(UpstreamDnsManager::new());
 
-        // 加载默认DNS服务器
-        upstream_manager.load_default_servers().await
-            .context("加载默认DNS服务器失败")?;
-
-        // 创建IP验证器
-        let ip_validator = ExpectedIpValidator::new()
-            .context("创建IP验证器失败")?;
-
-        // 创建缓存
-        let dns_cache = DnsCache::new();
-        let classification_cache = DomainClassificationCache::new(1000); // 1000个分类缓存
-
-        // 创建路由统计
-        let routing_stats = Arc::new(tokio::sync::Mutex::new(
-            crate::dns::handler::RoutingStats::new()
-        ));
-
-        // 创建DNS请求处理器
-        let dns_handler = DnsRequestHandler::new(
-            Arc::new(tokio::sync::Mutex::new(domain_classifier)),
-            Arc::new(classification_cache),
-            Arc::new(dns_cache),
-            Arc::new(upstream_manager),
-            Arc::new(tokio::sync::Mutex::new(ip_validator)),
-            routing_stats,
-        );
+        // 从配置加载DNS服务器
+        upstream_manager.load_servers_from_config(&self.config).await
+            .context("从配置加载DNS服务器失败")?;
 
         // 创建DNS服务器
-        let dns_server = SmartDnsServer::new_with_stats(actual_port, self.stats_manager.clone()).await
+        let dns_server = SmartDnsServer::new_with_stats_and_config(
+            actual_port,
+            self.stats_manager.clone(),
+            self.config.clone(),
+            upstream_manager.clone(),
+        ).await
             .context("创建DNS服务器失败")?;
 
         self.dns_server = Some(dns_server);

@@ -278,53 +278,54 @@ impl UpstreamDnsManager {
         self.servers.read().await.clone()
     }
     
-    /// 加载默认DNS服务器
-    pub async fn load_default_servers(&self) -> Result<()> {
-        info!("📋 加载默认上游DNS服务器...");
-        
-        // 国内DNS服务器
-        let china_servers = vec![
-            UpstreamDnsServer::new("阿里DNS".to_string(), "223.5.5.5:53".parse()?)
-                .with_priority(10)
-                .with_weight(80)
-                .with_categories(vec![DomainCategory::Direct]),
-            UpstreamDnsServer::new("腾讯DNS".to_string(), "119.29.29.29:53".parse()?)
-                .with_priority(20)
-                .with_weight(70)
-                .with_categories(vec![DomainCategory::Direct]),
-        ];
-        
-        // 国外DNS服务器
-        let foreign_servers = vec![
-            UpstreamDnsServer::new("Google DNS".to_string(), "8.8.8.8:53".parse()?)
-                .with_priority(10)
-                .with_weight(90)
-                .with_categories(vec![DomainCategory::Proxy]),
-            UpstreamDnsServer::new("Cloudflare DNS".to_string(), "1.1.1.1:53".parse()?)
-                .with_priority(20)
-                .with_weight(85)
-                .with_categories(vec![DomainCategory::Proxy]),
-        ];
-        
-        // 通用DNS服务器（移除本地DNS避免循环引用）
-        let default_servers = vec![
-            // 注意：不使用127.0.0.1:53避免循环引用
-            // 使用备用的公共DNS服务器
-            UpstreamDnsServer::new("备用DNS".to_string(), "114.114.114.114:53".parse()?)
-                .with_priority(100)
-                .with_weight(50)
-                .with_categories(vec![DomainCategory::Default]),
-        ];
-        
-        // 添加所有服务器
-        for server in china_servers.into_iter()
-            .chain(foreign_servers.into_iter())
-            .chain(default_servers.into_iter()) {
+    /// 从配置加载DNS服务器
+    pub async fn load_servers_from_config(&self, config: &crate::config::SmartDnsConfig) -> Result<()> {
+        info!("📋 从配置加载上游DNS服务器...");
+
+        // 加载国内DNS服务器
+        for (index, dns_addr) in config.upstream.direct_dns.iter().enumerate() {
+            let server_name = match dns_addr.as_str() {
+                "223.5.5.5:53" => "阿里DNS",
+                "223.6.6.6:53" => "阿里DNS备用",
+                "119.29.29.29:53" => "腾讯DNS",
+                _ => "国内DNS",
+            };
+
+            let server = UpstreamDnsServer::new(server_name.to_string(), dns_addr.parse()?)
+                .with_priority((index + 1) as u32 * 10)
+                .with_weight(80 - index as u32 * 5)
+                .with_categories(vec![DomainCategory::Direct]);
+
             self.add_server(server).await;
         }
-        
-        info!("✅ 已加载 {} 个默认DNS服务器", self.get_servers().await.len());
+
+        // 加载国外DNS服务器
+        for (index, dns_addr) in config.upstream.remote_dns.iter().enumerate() {
+            let server_name = match dns_addr.as_str() {
+                "1.1.1.1:53" => "Cloudflare DNS",
+                "208.67.222.222:53" => "OpenDNS",
+                _ => "国外DNS",
+            };
+
+            let server = UpstreamDnsServer::new(server_name.to_string(), dns_addr.parse()?)
+                .with_priority((index + 1) as u32 * 10)
+                .with_weight(90 - index as u32 * 5)
+                .with_categories(vec![DomainCategory::Proxy]);
+
+            self.add_server(server).await;
+        }
+
+        info!("✅ 已从配置加载 {} 个DNS服务器", self.get_servers().await.len());
         Ok(())
+    }
+
+    /// 加载默认DNS服务器（保持向后兼容）
+    pub async fn load_default_servers(&self) -> Result<()> {
+        info!("📋 加载默认上游DNS服务器...");
+
+        // 使用默认配置
+        let default_config = crate::config::SmartDnsConfig::default();
+        self.load_servers_from_config(&default_config).await
     }
 
     /// 执行DNS查询（用于DNS处理器）

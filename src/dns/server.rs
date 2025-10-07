@@ -25,6 +25,7 @@ use crate::dns::handler::{DnsRequestHandler, RoutingStats};
 use crate::upstream::UpstreamDnsManager;
 use crate::validator::ExpectedIpValidator;
 use crate::stats::StatsManager;
+use crate::config::SmartDnsConfig;
 
 /// 智能DNS服务器配置
 #[derive(Debug, Clone)]
@@ -54,6 +55,8 @@ impl Default for SmartDnsServerConfig {
 pub struct SmartDnsServer {
     /// 服务器配置
     config: SmartDnsServerConfig,
+    /// 完整配置
+    full_config: SmartDnsConfig,
     /// DNS请求处理器
     request_handler: Arc<DnsRequestHandler>,
     /// 统计管理器
@@ -74,6 +77,9 @@ impl SmartDnsServer {
             port,
             ..Default::default()
         };
+
+        // 使用默认配置
+        let full_config = SmartDnsConfig::default();
 
         // 创建各个组件
         let domain_classifier = Arc::new(tokio::sync::Mutex::new(
@@ -103,14 +109,20 @@ impl SmartDnsServer {
 
         Ok(Self {
             config,
+            full_config,
             request_handler,
             stats_manager,
         })
     }
 
-    /// 创建新的智能DNS服务器（使用外部统计管理器）
-    pub async fn new_with_stats(port: u16, stats_manager: Arc<tokio::sync::RwLock<StatsManager>>) -> Result<Self> {
-        info!("创建智能DNS服务器，端口: {}，使用外部统计管理器", port);
+    /// 创建新的智能DNS服务器（使用外部统计管理器和配置）
+    pub async fn new_with_stats_and_config(
+        port: u16,
+        stats_manager: Arc<tokio::sync::RwLock<StatsManager>>,
+        full_config: SmartDnsConfig,
+        upstream_manager: Arc<UpstreamDnsManager>,
+    ) -> Result<Self> {
+        info!("创建智能DNS服务器，端口: {}，使用外部统计管理器和配置", port);
 
         let config = SmartDnsServerConfig {
             port,
@@ -124,7 +136,6 @@ impl SmartDnsServer {
 
         let classification_cache = Arc::new(DomainClassificationCache::new(5000));
         let dns_cache = Arc::new(DnsCache::new());
-        let upstream_manager = Arc::new(UpstreamDnsManager::new());
         let ip_validator = Arc::new(tokio::sync::Mutex::new(
             ExpectedIpValidator::new().context("创建IP验证器失败")?
         ));
@@ -142,6 +153,55 @@ impl SmartDnsServer {
 
         Ok(Self {
             config,
+            full_config,
+            request_handler,
+            stats_manager,
+        })
+    }
+
+    /// 创建新的智能DNS服务器（使用外部统计管理器）- 保持向后兼容
+    pub async fn new_with_stats(port: u16, stats_manager: Arc<tokio::sync::RwLock<StatsManager>>) -> Result<Self> {
+        info!("创建智能DNS服务器，端口: {}，使用外部统计管理器", port);
+
+        let config = SmartDnsServerConfig {
+            port,
+            ..Default::default()
+        };
+
+        // 使用默认配置
+        let full_config = SmartDnsConfig::default();
+
+        // 创建各个组件
+        let domain_classifier = Arc::new(tokio::sync::Mutex::new(
+            DomainClassifier::new().context("创建域名分类器失败")?
+        ));
+
+        let classification_cache = Arc::new(DomainClassificationCache::new(5000));
+        let dns_cache = Arc::new(DnsCache::new());
+        let upstream_manager = Arc::new(UpstreamDnsManager::new());
+
+        // 从配置加载DNS服务器
+        upstream_manager.load_servers_from_config(&full_config).await
+            .context("从配置加载DNS服务器失败")?;
+
+        let ip_validator = Arc::new(tokio::sync::Mutex::new(
+            ExpectedIpValidator::new().context("创建IP验证器失败")?
+        ));
+        let stats = Arc::new(tokio::sync::Mutex::new(RoutingStats::new()));
+
+        // 创建请求处理器
+        let request_handler = Arc::new(DnsRequestHandler::new(
+            domain_classifier,
+            classification_cache,
+            dns_cache,
+            upstream_manager,
+            ip_validator,
+            stats,
+        ));
+
+        Ok(Self {
+            config,
+            full_config,
             request_handler,
             stats_manager,
         })
@@ -598,31 +658,20 @@ impl SmartDnsRequestHandler {
 
         match category {
             DomainCategory::Direct => {
-                // 国内域名使用国内DNS服务器
-                vec![
-                    "223.5.5.5:53".to_string(),      // 阿里DNS
-                    "119.29.29.29:53".to_string(),   // 腾讯DNS
-                    "114.114.114.114:53".to_string(), // 114DNS
-                ]
+                // 国内域名使用直连DNS服务器
+                self.full_config.upstream.direct_dns.clone()
             }
             DomainCategory::Proxy => {
-                // 国外域名使用国外DNS服务器
-                vec![
-                    "1.1.1.1:53".to_string(),        // Cloudflare DNS
-                    "8.8.8.8:53".to_string(),        // Google DNS
-                    "208.67.222.222:53".to_string(),  // OpenDNS
-                ]
+                // 国外域名使用远程DNS服务器
+                self.full_config.upstream.remote_dns.clone()
             }
             DomainCategory::Block => {
                 // 被阻止的域名不解析
                 vec![]
             }
             DomainCategory::Default => {
-                // 默认使用国外DNS服务器
-                vec![
-                    "1.1.1.1:53".to_string(),        // Cloudflare DNS
-                    "8.8.8.8:53".to_string(),        // Google DNS
-                ]
+                // 默认使用远程DNS服务器
+                self.full_config.upstream.remote_dns.clone()
             }
         }
     }
@@ -842,8 +891,12 @@ impl SmartDnsRequestHandler {
 
         debug!("开始真实DNS查询: {}", domain);
 
-        // 创建DNS客户端连接到8.8.8.8
-        let address = "8.8.8.8:53".parse()?;
+        // 使用配置中的第一个远程DNS服务器
+        let dns_server = self.full_config.upstream.remote_dns.first()
+            .unwrap_or(&"1.1.1.1:53".to_string())
+            .clone();
+
+        let address = dns_server.parse()?;
         let conn = UdpClientStream::<tokio::net::UdpSocket>::new(address);
         let client = AsyncClient::connect(conn);
         let (mut client, bg) = client.await?;
@@ -872,7 +925,7 @@ impl SmartDnsRequestHandler {
         Ok(ips)
     }
 
-    /// 备用DNS查询（使用114.114.114.114）
+    /// 备用DNS查询
     async fn perform_fallback_dns_query(&self, domain: &str) -> Result<Vec<std::net::IpAddr>> {
         use hickory_client::client::{AsyncClient, ClientHandle};
         use hickory_client::udp::UdpClientStream;
@@ -881,8 +934,12 @@ impl SmartDnsRequestHandler {
 
         debug!("开始备用DNS查询: {}", domain);
 
-        // 创建DNS客户端连接到114.114.114.114
-        let address = "114.114.114.114:53".parse()?;
+        // 使用配置中的第一个直连DNS服务器作为备用
+        let dns_server = self.full_config.upstream.direct_dns.first()
+            .unwrap_or(&"223.5.5.5:53".to_string())
+            .clone();
+
+        let address = dns_server.parse()?;
         let conn = UdpClientStream::<tokio::net::UdpSocket>::new(address);
         let client = AsyncClient::connect(conn);
         let (mut client, bg) = client.await?;
