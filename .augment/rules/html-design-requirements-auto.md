@@ -7,12 +7,41 @@ description: "HTML设计展示强制要求"
 
 ## 🖥️ 核心原则
 
-### ✅ 强制要求
-- **HTML展示优先**: 所有前端页面设计必须用HTML展示效果
+### ✅ 前端项目强制要求
+- **完整交互演示**: 所有前端页面必须有完整的可交互演示系统
+- **真实数据模拟**: 使用真实的数据结构和API响应格式
 - **桌面端优先**: 优先设计桌面端界面（>1200px）
-- **移动端限制**: 默认不设计移动端，除非特别说明需要移动端
-- **可运行代码**: 提供可在浏览器中直接查看的HTML文件
-- **实际效果**: 使用真实HTML/CSS代码而非图片或描述
+- **可运行代码**: 提供可在浏览器中直接查看和交互的HTML文件
+- **统一数据字段**: 严格按照命名词典使用统一的字段名和类型
+- **项目结构**: 前端文件必须放在`frontend/`目录中
+
+### 🏗️ 前后端项目结构要求
+```
+项目根目录/
+├── frontend/           # 前端代码目录
+│   ├── src/
+│   ├── public/
+│   └── package.json
+├── backend/            # 后端代码目录
+│   ├── src/
+│   ├── tests/
+│   └── package.json
+└── docs/              # 文档目录
+    ├── 01-requirements/
+    ├── 02-design/
+    └── ...
+```
+
+### 🔄 前后端数据流验证规范
+1. **前端验证**: 实际填写表单，检查数据收集和绑定
+2. **API验证**: 发送真实HTTP请求，验证请求响应
+3. **后端验证**: 添加日志输出，检查实际接收内容
+4. **数据库验证**: 执行实际操作，查询验证数据存储
+
+### 🎭 前端测试规范
+- **端到端测试**: 使用Playwright等工具测试完整用户流程
+- **组件测试**: 测试单个组件的功能和交互
+- **集成测试**: 测试前后端数据交互
 
 ### 🚫 禁止行为
 - 只有文字描述没有HTML展示
@@ -20,21 +49,28 @@ description: "HTML设计展示强制要求"
 - 使用图片或截图代替HTML展示
 - 设计文档中缺少可运行的HTML代码
 
-## 📁 必需文件结构
+## 📁 完整交互演示系统结构
 
 ```
-docs/02-design/page-designs/
-├── design-preview.html     # 🎨 主预览文件
-├── pages/                  # 🖥️ 每个页面的HTML展示
-│   ├── homepage.html       # 首页HTML展示（桌面端）
-│   ├── login.html          # 登录页HTML展示（桌面端）
-│   ├── dashboard.html      # 仪表板HTML展示（桌面端）
+docs/02-design/ui-design/
+├── index.html              # 🎨 主演示入口（包含所有页面导航）
+├── pages/                  # 🖥️ 每个页面的完整交互演示
+│   ├── login.html          # 登录页面（可交互表单）
+│   ├── dashboard.html      # 仪表板（实时数据展示）
+│   ├── user-management.html # 用户管理（CRUD操作演示）
 │   └── [每个页面].html
-├── assets/                 # 设计资源文件
-│   ├── css/               # 通用样式文件
-│   ├── js/                # 交互脚本文件
-│   └── images/            # 设计用图片资源
-└── [页面设计文档].md
+├── assets/                 # 演示系统资源
+│   ├── css/
+│   │   ├── common.css      # 通用样式
+│   │   └── components.css  # 组件样式
+│   ├── js/
+│   │   ├── mock-data.js    # 模拟数据（使用统一字段名）
+│   │   ├── api-client.js   # 模拟API客户端
+│   │   └── interactions.js # 交互逻辑
+│   └── data/
+│       ├── users.json      # 用户数据（统一字段格式）
+│       └── devices.json    # 设备数据（统一字段格式）
+└── README.md               # 演示系统使用说明
 ```
 
 ## 🖥️ 桌面端设计标准
@@ -210,7 +246,44 @@ echo "✅ HTML设计展示检查完成"
 - [ ] 🌐 提供可在浏览器中直接查看的效果
 - [ ] 📐 使用实际HTML/CSS代码展示布局
 
+## 🎯 **完整交互演示要求**
+
+### 1. 统一数据格式要求
+```javascript
+// assets/data/users.json - 必须使用统一字段名
+[
+  {
+    "userId": "user_001",           // 统一字段名
+    "username": "张三",             // 统一字段名
+    "userEmail": "zhangsan@example.com", // 统一字段名
+    "userStatus": "active",         // 统一状态值
+    "createdAt": "2024-01-01T00:00:00Z", // ISO格式
+    "updatedAt": "2024-01-01T00:00:00Z"  // ISO格式
+  }
+]
+```
+
+### 2. 可交互功能要求
+```javascript
+// assets/js/interactions.js - 必须实现的交互功能
+const demoInteractions = {
+  // 表单提交演示
+  handleFormSubmit: (formData) => {
+    console.log('提交数据:', formData);
+    // 模拟API调用和响应
+  },
+
+  // 数据列表操作演示
+  handleDataOperation: (action, data) => {
+    switch(action) {
+      case 'create': // 创建操作演示
+      case 'update': // 更新操作演示
+      case 'delete': // 删除操作演示
+    }
+  }
+};
+```
+
 ---
 
-**🖥️ 记住：没有HTML展示的页面设计不允许进入开发阶段！**
-**🚫 记住：默认不设计移动端，除非特别说明需要移动端！**
+**🔒 记住：完整的可交互演示系统是确保前后端数据一致性的基础！**

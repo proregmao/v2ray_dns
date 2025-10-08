@@ -11,24 +11,48 @@ description: "变量命名一致性强制规则 - 解决前后不一致问题"
 
 ## 🎯 一致性原则
 
-### 1. 全局命名词典
+### 1. 全局命名和类型统一词典
 ```typescript
-// naming-dictionary.ts - 全局命名词典
+// naming-dictionary.ts - 全局命名和类型词典
 export const NAMING_DICTIONARY = {
   USER: {
     entity: 'user',
-    id: 'userId',
-    name: 'username',
-    email: 'userEmail',
-    status: 'userStatus'
+    id: 'userId',           // 类型: string
+    name: 'username',       // 类型: string
+    email: 'userEmail',     // 类型: string
+    status: 'userStatus',   // 类型: 'active' | 'inactive'
+    createdAt: 'createdAt', // 类型: Date | string (ISO)
+    updatedAt: 'updatedAt'  // 类型: Date | string (ISO)
   },
-  ORDER: {
-    entity: 'order',
-    id: 'orderId',
-    status: 'orderStatus',
-    total: 'orderTotal'
+  DEVICE: {
+    entity: 'device',
+    id: 'deviceId',         // 类型: string
+    name: 'deviceName',     // 类型: string
+    type: 'deviceType',     // 类型: string
+    status: 'deviceStatus', // 类型: 'online' | 'offline'
+    ip: 'deviceIp',         // 类型: string
+    port: 'devicePort'      // 类型: number
   }
 } as const;
+
+// 强制类型定义
+export interface UserEntity {
+  userId: string;
+  username: string;
+  userEmail: string;
+  userStatus: 'active' | 'inactive';
+  createdAt: string; // ISO格式
+  updatedAt: string; // ISO格式
+}
+
+export interface DeviceEntity {
+  deviceId: string;
+  deviceName: string;
+  deviceType: string;
+  deviceStatus: 'online' | 'offline';
+  deviceIp: string;
+  devicePort: number;
+}
 ```
 
 ### 2. 强制使用命名词典
@@ -50,38 +74,58 @@ interface User {
 }
 ```
 
-## 🔍 自动检查机制
+## 🔍 强制一致性检查机制
 
-### 1. 命名一致性检查脚本
+### 1. 跨文件字段一致性检查
 ```bash
 #!/bin/bash
-# check-naming-consistency.sh
+# check-field-consistency.sh
 
-echo "🔍 检查变量命名一致性..."
+echo "🔍 检查跨文件字段名和类型一致性..."
 
-# 检查常见的不一致命名
-inconsistent_patterns=(
-    "user_id|user\.id(?!:)"           # 应该用 userId
-    "user_name|user\.name(?!:)"       # 应该用 username
-    "user_email|user\.email(?!:)"     # 应该用 userEmail
-)
+# 检查前后端接口字段一致性
+frontend_fields=$(find frontend/src -name "*.ts" -o -name "*.tsx" | xargs grep -o "userId\|username\|userEmail" | sort | uniq)
+backend_fields=$(find backend/src -name "*.ts" -o -name "*.js" | xargs grep -o "userId\|username\|userEmail" | sort | uniq)
 
-found_issues=0
-for pattern in "${inconsistent_patterns[@]}"; do
-    matches=$(find src/ -name "*.ts" -o -name "*.tsx" | xargs grep -n "$pattern" | head -5)
-    if [ -n "$matches" ]; then
-        echo "❌ 发现不一致命名模式: $pattern"
-        echo "$matches"
-        found_issues=$((found_issues + 1))
-    fi
-done
+# 检查数据库字段一致性
+db_fields=$(find . -name "*.sql" -o -name "*migration*" | xargs grep -o "user_id\|user_name\|user_email" | sort | uniq)
 
-if [ $found_issues -gt 0 ]; then
-    echo "❌ 发现 $found_issues 个命名不一致问题"
+if [ -n "$db_fields" ]; then
+    echo "❌ 数据库使用了下划线命名，应该统一为驼峰命名"
+    echo "$db_fields"
     exit 1
 fi
 
-echo "✅ 变量命名一致性检查通过"
+echo "✅ 跨文件字段一致性检查通过"
+```
+
+### 2. 类型一致性验证
+```typescript
+// type-consistency-check.ts
+import { UserEntity, DeviceEntity } from './naming-dictionary';
+
+// 强制类型检查函数
+export const validateUserEntity = (user: any): user is UserEntity => {
+  return (
+    typeof user.userId === 'string' &&
+    typeof user.username === 'string' &&
+    typeof user.userEmail === 'string' &&
+    ['active', 'inactive'].includes(user.userStatus) &&
+    typeof user.createdAt === 'string' &&
+    typeof user.updatedAt === 'string'
+  );
+};
+
+export const validateDeviceEntity = (device: any): device is DeviceEntity => {
+  return (
+    typeof device.deviceId === 'string' &&
+    typeof device.deviceName === 'string' &&
+    typeof device.deviceType === 'string' &&
+    ['online', 'offline'].includes(device.deviceStatus) &&
+    typeof device.deviceIp === 'string' &&
+    typeof device.devicePort === 'number'
+  );
+};
 ```
 
 ## 🎯 AI执行要求

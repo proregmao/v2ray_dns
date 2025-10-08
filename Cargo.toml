@@ -66,6 +66,9 @@ futures = "0.3"
 # 异步trait支持
 async-trait = "0.1"
 
+# 命令行参数解析
+clap = { version = "4.4", features = ["derive"] }
+
 # Linux专用依赖
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = "0.27"
