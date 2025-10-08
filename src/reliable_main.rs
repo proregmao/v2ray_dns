@@ -11,6 +11,7 @@ use anyhow::{Result, Context};
 
 mod reliable_dns_server;
 use reliable_dns_server::ReliableDnsServer;
+use smart_dns_server::config::SmartDnsConfig;
 
 use smart_dns_server::utils::logging;
 
@@ -24,6 +25,14 @@ async fn main() -> Result<()> {
         .version("1.0.0")
         .about("可靠的智能DNS分流服务器 - 基于examples实现")
         .arg(
+            Arg::new("config")
+                .short('c')
+                .long("config")
+                .value_name("FILE")
+                .help("指定配置文件路径")
+                .default_value("config/smart-dns.yaml")
+        )
+        .arg(
             Arg::new("log-level")
                 .short('l')
                 .long("log-level")
@@ -34,12 +43,14 @@ async fn main() -> Result<()> {
         )
         .get_matches();
 
+    let config_path = matches.get_one::<String>("config").unwrap();
     let log_level = matches.get_one::<String>("log-level").unwrap();
 
     // 初始化日志系统
     logging::init_logging()?;
 
     info!("🚀 可靠的智能DNS服务器启动中...");
+    info!("📋 配置文件: {}", config_path);
     info!("🔧 日志级别: {}", log_level);
 
     // 设置恐慌处理器，确保在任何情况下都能回滚
@@ -57,9 +68,23 @@ async fn main() -> Result<()> {
         }
     }));
 
+    // 加载配置文件
+    let config = SmartDnsConfig::from_file(config_path)
+        .unwrap_or_else(|e| {
+            warn!("⚠️ 加载配置文件失败: {}，使用默认配置", e);
+            SmartDnsConfig::default()
+        });
+
+    info!("📋 配置信息:");
+    info!("   直连DNS: {:?}", config.upstream.direct_dns);
+    info!("   远程DNS: {:?}", config.upstream.remote_dns);
+    info!("   缓存: {} (大小: {})",
+          if config.cache.enabled { "启用" } else { "禁用" },
+          config.cache.size);
+
     // 创建DNS服务器
     let dns_server = Arc::new(Mutex::new(
-        ReliableDnsServer::new().await
+        ReliableDnsServer::new(config).await
             .context("创建DNS服务器失败")?
     ));
 

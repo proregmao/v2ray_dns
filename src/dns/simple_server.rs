@@ -168,7 +168,11 @@ impl SimpleDnsServer {
                 match category {
                     DomainCategory::Direct => {
                         let server = config.upstream.direct_dns.first()
-                            .unwrap_or(&"223.5.5.5:53".to_string()).clone();
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                warn!("⚠️ 未配置直连DNS服务器，使用默认阿里DNS");
+                                "223.5.5.5:53".to_string()
+                            });
                         UpstreamDns {
                             server,
                             description: "🇨🇳 中国域名 - 使用国内DNS".to_string(),
@@ -176,7 +180,11 @@ impl SimpleDnsServer {
                     }
                     DomainCategory::Proxy => {
                         let server = config.upstream.remote_dns.first()
-                            .unwrap_or(&"1.1.1.1:53".to_string()).clone();
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                warn!("⚠️ 未配置远程DNS服务器，使用默认Cloudflare DNS");
+                                "1.1.1.1:53".to_string()
+                            });
                         UpstreamDns {
                             server,
                             description: "🌍 国外域名 - 使用国外DNS".to_string(),
@@ -187,7 +195,11 @@ impl SimpleDnsServer {
             Err(e) => {
                 warn!("⚠️ 域名分类失败: {} - {}", domain, e);
                 let server = config.upstream.remote_dns.first()
-                    .unwrap_or(&"1.1.1.1:53".to_string()).clone();
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        warn!("⚠️ 未配置远程DNS服务器，使用默认Cloudflare DNS");
+                        "1.1.1.1:53".to_string()
+                    });
                 UpstreamDns {
                     server,
                     description: "⚠️ 分类失败 - 使用国外DNS".to_string(),

@@ -3,10 +3,35 @@
 
 # DNS服务器配置
 server:
-  # 监听地址
+  # 监听地址（简化配置，保持向后兼容）
   listen: "0.0.0.0"
+
   # 首选端口列表（按优先级排序）
   preferred_ports: [53, 5353, 8053, 9053, 1053, 2053, 10053]
+
+  # 协议支持配置
+  protocols:
+    # UDP协议支持
+    udp:
+      enabled: true
+      max_packet_size: 4096
+    # TCP协议支持
+    tcp:
+      enabled: false
+      max_connections: 100
+    # DNS over HTTPS (DoH) 支持
+    doh:
+      enabled: false
+      port: 443
+      cert_path: null
+      key_path: null
+    # DNS over TLS (DoT) 支持
+    dot:
+      enabled: false
+      port: 853
+      cert_path: null
+      key_path: null
+
   # 是否启用iptables重定向（当53端口被占用时）
   enable_iptables_redirect: true
   # 是否自动接管系统DNS设置（需要sudo权限）
@@ -17,6 +42,8 @@ server:
   request_timeout:
     secs: 10
     nanos: 0
+  # 最大并发查询数
+  max_concurrent_queries: 1000
 
 # 智能分流配置
 routing:
@@ -51,12 +78,15 @@ upstream:
     - "223.5.5.5:53"          # 阿里DNS
     - "223.6.6.6:53"          # 阿里DNS备用
     - "119.29.29.29:53"       # 腾讯DNS
+    - "114.114.114.114:53"    # 114DNS
 
   # 远程DNS服务器（用于国外域名）
   remote_dns:
     - "1.1.1.1:53"            # Cloudflare DNS
+    - "1.0.0.1:53"            # Cloudflare DNS备用
+    - "8.8.8.8:53"            # Google DNS
     - "208.67.222.222:53"     # OpenDNS
-  
+
   # 查询超时时间（秒）
   timeout:
     secs: 5

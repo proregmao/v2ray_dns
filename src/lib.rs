@@ -93,12 +93,25 @@ pub mod config {
         pub priority: i32,
     }
 
+    /// DNS服务器信息
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    pub struct DnsServerInfo {
+        /// 服务器地址
+        pub server: String,
+        /// 服务器名称
+        pub name: String,
+        /// 协议类型
+        pub protocol: String,
+        /// 优先级
+        pub priority: u32,
+    }
+
     /// 上游DNS配置
     #[derive(Debug, Clone, Serialize, Deserialize)]
     pub struct UpstreamConfig {
-        /// 直连DNS服务器
+        /// 直连DNS服务器（保持原有格式）
         pub direct_dns: Vec<String>,
-        /// 远程DNS服务器
+        /// 远程DNS服务器（保持原有格式）
         pub remote_dns: Vec<String>,
         /// 查询超时时间
         pub timeout: Duration,
@@ -222,11 +235,13 @@ pub mod dns {
     pub mod server;
     pub mod handler;
     pub mod simple_server;
+    pub mod optimized_server;
 
     // 重新导出主要类型
     pub use server::SmartDnsServer;
     pub use simple_server::SimpleDnsServer;
     pub use handler::DnsRequestHandler;
+    pub use optimized_server::OptimizedDnsServer;
 }
 
 /// 域名分类器模块
@@ -243,9 +258,11 @@ pub mod classifier {
 /// 上游DNS管理器模块
 pub mod upstream {
     pub mod manager;
+    pub mod pool;
 
     // 重新导出主要类型
     pub use manager::UpstreamDnsManager;
+    pub use pool::UpstreamPool;
 }
 
 /// 期望IP验证器模块
@@ -260,14 +277,16 @@ pub mod validator {
 pub mod cache {
     pub mod lru_cache;
     pub mod ttl;
+    pub mod safe_cache;
 
     // 重新导出主要类型
     pub use lru_cache::LruCache;
     pub use ttl::TtlCache;
+    pub use safe_cache::SafeDnsCache;
 
     /// DNS缓存类型别名
     pub type DnsCache = LruCache<String, trust_dns_proto::op::Message>;
-    
+
     /// 域名分类缓存类型别名
     pub type DomainClassificationCache = TtlCache<String, crate::classifier::DomainCategory>;
 }

@@ -12,17 +12,19 @@ use anyhow::{Result, Context};
 
 use smart_dns_server::classifier::domain_classifier::{DomainClassifier, DomainCategory};
 use smart_dns_server::system::port_manager::PortManager;
+use smart_dns_server::config::SmartDnsConfig;
 
 /// 可靠的DNS服务器
 pub struct ReliableDnsServer {
     classifier: DomainClassifier,
+    config: SmartDnsConfig,
     port: u16,
     socket: Option<UdpSocket>,
 }
 
 impl ReliableDnsServer {
     /// 创建新的可靠DNS服务器
-    pub async fn new() -> Result<Self> {
+    pub async fn new(config: SmartDnsConfig) -> Result<Self> {
         info!("🚀 启动可靠DNS分流服务器...");
 
         // 初始化域名分类器
@@ -37,6 +39,7 @@ impl ReliableDnsServer {
 
         Ok(Self {
             classifier,
+            config,
             port: selected_port,
             socket: None,
         })
@@ -135,15 +138,27 @@ impl ReliableDnsServer {
             Ok(category) => {
                 match category {
                     DomainCategory::Direct => {
+                        let server = self.config.upstream.direct_dns.first()
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                warn!("⚠️ 未配置直连DNS服务器，使用默认阿里DNS (仅作fallback)");
+                                "223.5.5.5:53".to_string()  // 仅作最后fallback
+                            });
                         UpstreamDns {
-                            server: "223.5.5.5:53".to_string(),  // 阿里DNS
-                            description: "🇨🇳 中国域名 - 使用国内DNS (223.5.5.5)".to_string(),
+                            server: server.clone(),
+                            description: format!("🇨🇳 中国域名 - 使用国内DNS ({})", server),
                         }
                     }
                     DomainCategory::Proxy => {
+                        let server = self.config.upstream.remote_dns.first()
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                warn!("⚠️ 未配置远程DNS服务器，使用默认Cloudflare DNS (仅作fallback)");
+                                "1.1.1.1:53".to_string()  // 仅作最后fallback
+                            });
                         UpstreamDns {
-                            server: "1.1.1.1:53".to_string(),  // Cloudflare DNS
-                            description: "🌍 国外域名 - 使用国外DNS (1.1.1.1)".to_string(),
+                            server: server.clone(),
+                            description: format!("🌍 国外域名 - 使用国外DNS ({})", server),
                         }
                     }
                 }
@@ -151,9 +166,15 @@ impl ReliableDnsServer {
             Err(e) => {
                 warn!("⚠️ 域名分类失败: {} - {}", domain, e);
                 // 分类失败时，默认使用国外DNS
+                let server = self.config.upstream.remote_dns.first()
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        warn!("⚠️ 分类失败时未配置远程DNS服务器，使用默认Cloudflare DNS (仅作fallback)");
+                        "1.1.1.1:53".to_string()  // 仅作最后fallback
+                    });
                 UpstreamDns {
-                    server: "1.1.1.1:53".to_string(),
-                    description: "⚠️ 分类失败 - 使用国外DNS (1.1.1.1)".to_string(),
+                    server: server.clone(),
+                    description: format!("⚠️ 分类失败 - 使用国外DNS ({})", server),
                 }
             }
         }

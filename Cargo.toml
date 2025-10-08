@@ -69,6 +69,15 @@ async-trait = "0.1"
 # 命令行参数解析
 clap = { version = "4.4", features = ["derive"] }
 
+# CPU核心数检测
+num_cpus = "1.16"
+
+# 安全的LRU缓存（已在上面定义）
+
+# 高性能锁（已在上面定义）
+
+# 随机数生成（已在上面定义）
+
 # Linux专用依赖
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = "0.27"
@@ -137,3 +146,15 @@ path = "src/simple_main.rs"
 [[bin]]
 name = "reliable-dns-server"
 path = "src/reliable_main.rs"
+
+[[bin]]
+name = "optimized-dns-server"
+path = "src/optimized_main.rs"
+
+[[bin]]
+name = "simple-optimized-dns-server"
+path = "src/simple_optimized_main.rs"
+
+[[bin]]
+name = "config-fixed-dns-server"
+path = "src/config_fixed_main.rs"

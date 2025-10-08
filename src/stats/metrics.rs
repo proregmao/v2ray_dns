@@ -89,6 +89,7 @@ pub struct UpstreamStats {
 impl StatsManager {
     /// 创建新的统计管理器
     pub fn new() -> Self {
+        info!("📊 初始化统计管理器");
         Self {
             query_stats: QueryStats::default(),
             classification_stats: ClassificationStats::default(),
@@ -96,6 +97,84 @@ impl StatsManager {
             upstream_stats: UpstreamStats::default(),
             start_time: Instant::now(),
         }
+    }
+
+    /// 记录成功查询
+    pub fn record_successful_query(&mut self, response_time: Duration) {
+        self.query_stats.total_queries += 1;
+        self.query_stats.successful_queries += 1;
+        self.record_response_time(response_time);
+    }
+
+    /// 记录失败查询
+    pub fn record_failed_query(&mut self, response_time: Duration) {
+        self.query_stats.total_queries += 1;
+        self.query_stats.failed_queries += 1;
+        self.record_response_time(response_time);
+    }
+
+    /// 记录响应时间
+    fn record_response_time(&mut self, response_time: Duration) {
+        let response_time_ms = response_time.as_secs_f64() * 1000.0;
+
+        self.query_stats.response_times.push(response_time);
+
+        // 更新最小/最大响应时间
+        if self.query_stats.min_response_time_ms == 0.0 || response_time_ms < self.query_stats.min_response_time_ms {
+            self.query_stats.min_response_time_ms = response_time_ms;
+        }
+        if response_time_ms > self.query_stats.max_response_time_ms {
+            self.query_stats.max_response_time_ms = response_time_ms;
+        }
+
+        // 计算平均响应时间
+        let total_time: Duration = self.query_stats.response_times.iter().sum();
+        self.query_stats.avg_response_time_ms = total_time.as_secs_f64() * 1000.0 / self.query_stats.response_times.len() as f64;
+
+        // 计算QPS
+        let uptime = self.start_time.elapsed().as_secs_f64();
+        if uptime > 0.0 {
+            self.query_stats.queries_per_second = self.query_stats.total_queries as f64 / uptime;
+        }
+
+        // 限制响应时间历史记录数量
+        if self.query_stats.response_times.len() > 1000 {
+            self.query_stats.response_times.remove(0);
+        }
+    }
+
+    /// 获取总查询数
+    pub fn get_total_queries(&self) -> u64 {
+        self.query_stats.total_queries
+    }
+
+    /// 获取成功查询数
+    pub fn get_successful_queries(&self) -> u64 {
+        self.query_stats.successful_queries
+    }
+
+    /// 获取失败查询数
+    pub fn get_failed_queries(&self) -> u64 {
+        self.query_stats.failed_queries
+    }
+
+    /// 获取平均响应时间
+    pub fn get_avg_response_time_ms(&self) -> f64 {
+        self.query_stats.avg_response_time_ms
+    }
+
+    /// 获取成功率
+    pub fn get_success_rate(&self) -> f64 {
+        if self.query_stats.total_queries == 0 {
+            0.0
+        } else {
+            self.query_stats.successful_queries as f64 / self.query_stats.total_queries as f64 * 100.0
+        }
+    }
+
+    /// 获取运行时间
+    pub fn get_uptime(&self) -> Duration {
+        self.start_time.elapsed()
     }
 
     /// 记录查询
@@ -202,10 +281,7 @@ impl StatsManager {
         self.upstream_stats.clone()
     }
 
-    /// 获取运行时间
-    pub fn get_uptime(&self) -> Duration {
-        self.start_time.elapsed()
-    }
+    /// 获取运行时间（第二个定义，删除重复）
 
     /// 获取综合统计报告
     pub fn get_summary_report(&self) -> StatsSummary {
