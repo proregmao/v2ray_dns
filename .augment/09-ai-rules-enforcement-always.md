@@ -1,10 +1,19 @@
 ---
 type: "always_apply"
-description: "AI规则强制执行系统 - 防止AI跑偏"
+description: "AI规则强制执行系统 - User Guidelines的强制补充，防止AI跑偏"
 priority: 9
+triggers: ["auto:completion-verification", "auto:quality-gates-automation"]
 ---
 
 # AI规则强制执行系统
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的AI执行纪律**
+
+### 触发下层规则
+- 🔄 **自动触发**: `completion-verification-auto.md` - 完成度验证
+- 🔄 **自动触发**: `quality-gates-automation-auto.md` - 质量门禁
 
 ## 🚨 核心问题：AI经常忘记查看rules，经常跑偏
 

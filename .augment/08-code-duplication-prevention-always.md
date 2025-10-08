@@ -1,10 +1,18 @@
 ---
 type: "always_apply"
-description: "代码重复定义防止规则 - 解决AI重复定义问题"
+description: "代码重复定义防止规则 - User Guidelines的强制补充，防止重复定义"
 priority: 8
+triggers: ["manual:development-optimization"]
 ---
 
 # 代码重复定义防止规则
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的防重复定义原则**
+
+### 触发下层规则
+- 📖 **手动参考**: `development-optimization-manual.md` - 详细代码重复处理指导
 
 ## 🚨 核心问题：AI经常创建重复定义
 

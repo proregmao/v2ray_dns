@@ -1,9 +1,18 @@
 ---
 type: "always_apply"
-description: "变量命名一致性强制规则 - 解决前后不一致问题"
+description: "变量命名一致性强制规则 - User Guidelines的强制补充，确保命名统一"
+priority: 5
+triggers: ["manual:development-optimization"]
 ---
 
 # 变量命名一致性强制规则
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的数据字段命名统一原则**
+
+### 触发下层规则
+- 📖 **手动参考**: `development-optimization-manual.md` - 详细命名规范指导
 
 ## 🚨 核心问题：变量名前后不一致
 

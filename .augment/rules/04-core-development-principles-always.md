@@ -1,10 +1,18 @@
 ---
 type: "always_apply"
-description: "核心开发原则 - 整合所有基础规则"
+description: "核心开发原则 - User Guidelines的强制补充，统一架构和规范"
 priority: 4
+triggers: ["manual:development-optimization"]
 ---
 
 # 核心开发原则
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的开发架构要求**
+
+### 触发下层规则
+- 📖 **手动参考**: `development-optimization-manual.md` - 详细开发规范指导
 
 ## 🎯 开发哲学：质量优先，实用主义
 
@@ -39,106 +47,123 @@ function validateAdminEmail(email: string) { /* 相同验证逻辑 */ }
 function validateEmail(email: string) { /* 验证逻辑 */ }
 ```
 
+### 4. 项目结构混乱
+```bash
+# ❌ 禁止混合不清的项目结构
+examples/main.rs    # 主要代码不应在examples中
+lib/               # 非标准目录名
+
+# ✅ 强制标准项目结构
+src/               # 标准源码目录
+├── lib.rs         # 库入口（库项目）
+├── main.rs        # 二进制入口（二进制项目）
+└── modules/       # 功能模块
+```
+
 ## ✅ 强制执行的原则
 
-### 1. 环境变量管理
+### 1. 依赖管理规范
 ```bash
-# 必须创建 .env.example
-NODE_ENV=development
-PORT=3000
-DB_PASSWORD=your_password
-JWT_SECRET=your_jwt_secret
+# 强制检查依赖冲突
+./check-dependencies.sh
+
+# Rust项目：检查重复依赖
+duplicates=$(grep -E "^\s*\w+\s*=" Cargo.toml | cut -d'=' -f1 | sort | uniq -d)
+
+# Node.js项目：检查版本冲突
+npm ls --depth=0 2>&1 | grep -i "conflict\|error" && exit 1
 ```
 
-### 2. 模块化设计
-```typescript
-// 标准项目结构
-src/
-├── components/     # 可复用组件
-├── services/       # 业务逻辑服务
-├── utils/          # 工具函数
-└── types/          # 类型定义
-```
+### 2. 配置管理统一
+```rust
+// ✅ 统一配置管理结构
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub server: ServerConfig,
+    pub database: DatabaseConfig,
+    pub logging: LoggingConfig,
+}
 
-### 3. 错误处理
-```typescript
-try {
-    const result = await riskyOperation();
-    return result;
-} catch (error) {
-    logger.error('操作失败', { error: error.message });
-    throw new AppError('操作失败', 'OPERATION_FAILED', 500);
+impl AppConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        // 统一从环境变量加载配置
+    }
 }
 ```
 
-### 4. 时间处理（防幻觉）
-```typescript
-// ✅ 正确的时间处理
-export const timeUtils = {
-    now: () => new Date(),
-    timestamp: () => Date.now()
-};
+### 3. 错误处理统一架构
+```rust
+// ✅ 统一错误处理
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("配置错误: {0}")]
+    Config(String),
+    #[error("数据库错误: {0}")]
+    Database(String),
+    #[error("网络错误: {0}")]
+    Network(String),
+}
 
-// ❌ 禁止硬编码时间
-const hardcodedTime = "2025-01-08T10:30:00Z";
+pub type AppResult<T> = Result<T, AppError>;
 ```
 
-## 🧪 测试要求
+### 4. 代码重复强化检查
 ```bash
-# 最低要求
+# 强制执行的重复检查
+find src/ -name "*.rs" -o -name "*.ts" -o -name "*.py" | \
+xargs grep -n "fn \|function \|def " | \
+cut -d':' -f3 | sort | uniq -d | \
+while read func; do
+    echo "❌ 发现重复函数定义: $func"
+    exit 1
+done
+```
+
+## 🧪 强制测试标准
+```bash
+# 最低覆盖率要求
 Unit Tests: >= 80%
 Integration Tests: >= 70%
-E2E Tests: >= 60%
+Documentation: >= 90%
 ```
 
-## 🔒 安全要求
-```typescript
-// 强制输入验证
-const validateUserInput = (input: any): ValidationResult => {
-    const errors: string[] = [];
-    if (!input.username || typeof input.username !== 'string') {
-        errors.push('用户名是必填项');
-    }
-    return { isValid: errors.length === 0, errors };
-};
-```
+## 📋 强制质量门禁
 
-## 📊 代码质量标准
-```typescript
-// ✅ 良好命名
-const isUserActive = user.status === 'active';
-const calculateTotalPrice = (items: CartItem[]) => { /* */ };
+### 每个功能完成后必须通过：
+- [ ] 项目结构符合语言标准
+- [ ] 依赖无冲突且版本合理
+- [ ] 配置管理统一规范
+- [ ] 错误处理架构统一
+- [ ] 代码无重复定义
+- [ ] 测试覆盖率达标
+- [ ] 编译和运行验证通过
 
-// ❌ 避免命名
-const flag = user.status === 'active';
-const calc = (items: any[]) => { /* */ };
-```
+## 🎯 AI执行强制要求
 
-## 📋 开发检查清单
-
-### 每个功能完成后必须检查：
-- [ ] 代码编译通过
-- [ ] 单元测试通过
-- [ ] 集成测试通过
-- [ ] 代码质量检查通过
-- [ ] 安全扫描通过
-- [ ] 性能测试通过
-- [ ] 浏览器功能验证通过
-- [ ] 错误日志无异常
-- [ ] 环境变量配置正确
-- [ ] 文档更新完成
-
-## 🎯 AI执行纪律
+### 开发前强制检查
 ```bash
-# AI必须执行的检查流程
-./check-environment-setup.sh      # 环境检查
-./validate-code-quality.sh        # 代码质量检查
-./run-all-tests.sh               # 运行所有测试
-./security-scan.sh               # 安全扫描
-./performance-test.sh            # 性能测试
-./browser-validation.sh          # 浏览器验证
+# AI开始任何开发前必须执行
+echo "🔍 执行项目健康检查..."
+./project-health-check.sh      # 综合健康检查
+./validate-project-type.sh     # 验证项目类型明确
+./check-architecture-consistency.sh  # 验证架构一致性
+```
+
+### 违规检测和修复
+```bash
+# AI发现问题时必须执行
+echo "❌ 发现架构不一致问题"
+echo "🔧 正在修复架构不一致..."
+
+# 自动修复常见问题
+./fix-project-structure.sh
+./fix-dependency-conflicts.sh
+./fix-code-duplication.sh
+
+# 重新验证
+./project-health-check.sh
 ```
 
 ---
 
-**🔒 记住：规则不是约束，而是保证质量的基础！**
+**🔒 记住：统一的架构和规范是代码质量的基石！**

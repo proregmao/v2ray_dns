@@ -1,10 +1,18 @@
 ---
 type: "always_apply"
-description: "设计实现一致性强制规则 - 确保严格按设计执行"
+description: "设计实现一致性强制规则 - User Guidelines的强制补充，确保严格按设计执行"
 priority: 7
+triggers: ["auto:design-implementation-consistency"]
 ---
 
 # 设计实现一致性强制规则
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的设计实现一致性原则**
+
+### 触发下层规则
+- 🔄 **自动触发**: `design-implementation-consistency-auto.md` - 第三阶段开发时自动检查
 
 ## 🚨 核心问题：第三阶段开发严重偏离设计方案
 

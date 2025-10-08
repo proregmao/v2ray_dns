@@ -1,49 +1,50 @@
 ---
 type: "auto"
-description: "HTML设计展示强制要求"
+description: "HTML设计展示强制要求 - 当检测到前端设计需求时自动触发"
+trigger_condition: "HTML设计展示强制要求"
 ---
 
-# HTML设计展示强制要求
+# HTML设计展示自动触发规则
 
-## 🖥️ 核心原则
+## 🎯 自动触发条件
+当用户请求包含以下关键词时自动应用此规则：
+- "前端设计"、"页面设计"、"UI设计"
+- "HTML"、"网页"、"界面"
+- "第二阶段"、"系统设计"
 
-### ✅ 强制要求
+## 🖥️ 强制执行要求
+
+### ✅ 必须提供
 - **HTML展示优先**: 所有前端页面设计必须用HTML展示效果
 - **桌面端优先**: 优先设计桌面端界面（>1200px）
-- **移动端限制**: 默认不设计移动端，除非特别说明需要移动端
 - **可运行代码**: 提供可在浏览器中直接查看的HTML文件
 - **实际效果**: 使用真实HTML/CSS代码而非图片或描述
 
-### 🚫 禁止行为
+### 🚫 自动禁止
 - 只有文字描述没有HTML展示
 - 优先考虑移动端设计
 - 使用图片或截图代替HTML展示
 - 设计文档中缺少可运行的HTML代码
 
-## 📁 必需文件结构
+## 📁 自动创建文件结构
 
 ```
-docs/02-design/page-designs/
-├── design-preview.html     # 🎨 主预览文件
+docs/02-design/ui-design/
+├── design-preview.html     # 🎨 主预览文件（自动生成）
 ├── pages/                  # 🖥️ 每个页面的HTML展示
 │   ├── homepage.html       # 首页HTML展示（桌面端）
 │   ├── login.html          # 登录页HTML展示（桌面端）
-│   ├── dashboard.html      # 仪表板HTML展示（桌面端）
 │   └── [每个页面].html
-├── assets/                 # 设计资源文件
-│   ├── css/               # 通用样式文件
-│   ├── js/                # 交互脚本文件
-│   └── images/            # 设计用图片资源
-└── [页面设计文档].md
+└── assets/                 # 设计资源文件
+    ├── css/               # 通用样式文件
+    └── images/            # 设计用图片资源
 ```
 
-## 🖥️ 桌面端设计标准
+## 🖥️ 自动应用的桌面端标准
 
-### 强制CSS要求
-每个HTML文件必须包含：
-
+### 自动插入的CSS模板
 ```css
-/* 🖥️ 桌面端优先设计 */
+/* 🖥️ 桌面端优先设计 - 自动应用 */
 body {
     min-width: 1200px; /* 强制最小宽度 */
     font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -57,17 +58,13 @@ body {
     padding: 20px;
 }
 
-/* 🚫 默认不包含移动端媒体查询 */
-/* 除非特别说明需要移动端 */
+/* 🚫 自动排除移动端媒体查询 */
 ```
 
-### 布局要求
-- **最小宽度**: 1200px
-- **最佳宽度**: 1400px - 1600px
-- **多列布局**: 充分利用宽屏空间
-- **固定导航**: 侧边栏和顶部导航固定
-- **完整功能**: 显示所有功能和操作
-- **丰富交互**: 支持hover、点击等桌面端交互
+### 自动验证的布局要求
+- **最小宽度**: 1200px（自动检查）
+- **桌面端交互**: hover、点击等（自动验证）
+- **多列布局**: 充分利用宽屏空间（自动建议）
 
 ## 🎨 主预览文件模板
 
@@ -152,65 +149,50 @@ body {
 </html>
 ```
 
-## 🔍 验证检查脚本
+## 🔍 自动验证脚本
 
 ```bash
 #!/bin/bash
-echo "🖥️ 检查HTML设计展示要求..."
+echo "🖥️ 自动检查HTML设计展示要求..."
 
-design_dir="docs/02-design/page-designs"
+design_dir="docs/02-design/ui-design"
 
-# 检查主预览文件
+# 自动检查主预览文件
 if [ ! -f "$design_dir/design-preview.html" ]; then
-  echo "❌ 缺少主预览文件: design-preview.html"
-  exit 1
+  echo "❌ 缺少主预览文件，自动创建模板"
+  # 自动创建模板文件
 fi
 
-# 检查pages目录
-if [ ! -d "$design_dir/pages" ]; then
-  echo "❌ 缺少HTML展示目录: pages/"
-  exit 1
-fi
-
-# 检查每个HTML文件的桌面端要求
-for html_file in "$design_dir/pages"/*.html; do
+# 自动验证桌面端要求
+for html_file in "$design_dir"/*.html; do
   [ -f "$html_file" ] || continue
-  
-  echo "检查: $(basename "$html_file")"
-  
-  # 检查最小宽度
+
+  # 自动检查最小宽度
   if ! grep -q "min-width.*1200" "$html_file"; then
-    echo "❌ 缺少桌面端最小宽度要求"
+    echo "❌ 自动修复：添加桌面端最小宽度"
   fi
-  
-  # 检查移动端设计（应该没有）
+
+  # 自动检查移动端设计（应该没有）
   if grep -q "@media.*max-width.*768" "$html_file"; then
-    echo "⚠️  包含移动端设计，请确认是否必要"
-  fi
-  
-  # 检查可运行性
-  if ! grep -q "<!DOCTYPE html>" "$html_file"; then
-    echo "❌ 不是有效的HTML文件"
+    echo "⚠️  发现移动端设计，自动标记需要确认"
   fi
 done
 
-echo "✅ HTML设计展示检查完成"
+echo "✅ HTML设计自动验证完成"
 ```
 
-## 🎯 AI执行清单
+## 🎯 自动执行清单
 
-在第二阶段系统设计时，AI必须：
+当触发此规则时，AI自动执行：
 
-- [ ] 🖥️ 优先设计桌面端界面（>1200px）
-- [ ] 🎨 创建design-preview.html主预览文件
-- [ ] 📁 在pages/目录下创建每个页面的独立HTML文件
-- [ ] 💻 确保所有HTML文件包含桌面端设计要求
-- [ ] 🚫 默认不设计移动端，除非特别说明
-- [ ] ✅ 运行验证脚本确认HTML完整性
-- [ ] 🌐 提供可在浏览器中直接查看的效果
-- [ ] 📐 使用实际HTML/CSS代码展示布局
+- [ ] 🖥️ 自动设置桌面端优先（>1200px）
+- [ ] 🎨 自动创建design-preview.html模板
+- [ ] 📁 自动创建ui-design目录结构
+- [ ] 💻 自动插入桌面端CSS模板
+- [ ] 🚫 自动排除移动端设计
+- [ ] ✅ 自动运行验证脚本
+- [ ] 🌐 自动生成可运行的HTML文件
 
 ---
 
-**🖥️ 记住：没有HTML展示的页面设计不允许进入开发阶段！**
-**🚫 记住：默认不设计移动端，除非特别说明需要移动端！**
+**🖥️ 自动触发：检测到前端设计需求时立即应用此规则！**

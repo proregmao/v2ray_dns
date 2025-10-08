@@ -1,9 +1,16 @@
 ---
 type: "auto"
-description: "前端页面设计强制要求和规范"
+description: "UI设计要求自动触发 - 检测到UI设计关键词时自动执行"
+trigger_condition: "UI设计要求|界面设计|前端设计"
+triggered_by: ["User Guidelines"]
 ---
 
-# 前端页面设计强制要求
+# UI设计要求自动触发
+
+## 🎯 自动触发条件
+当检测到以下关键词时自动触发：
+- "UI设计要求"、"界面设计"、"前端设计"
+- 由 User Guidelines 触发
 
 ## 🎨 核心要求
 

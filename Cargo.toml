@@ -128,3 +128,12 @@ path = "examples/domain_classifier_demo.rs"
 [[example]]
 name = "expected_ip_validator_demo"
 path = "examples/expected_ip_validator_demo.rs"
+
+# 二进制目标
+[[bin]]
+name = "simple-dns-server"
+path = "src/simple_main.rs"
+
+[[bin]]
+name = "reliable-dns-server"
+path = "src/reliable_main.rs"

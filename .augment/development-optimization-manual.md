@@ -1,191 +1,207 @@
 ---
 type: "manual"
-description: "开发流程优化建议和最佳实践"
+description: "详细开发指导手册 - 由Always规则触发，提供详细技术指导"
+referenced_by: ["02-modular-development-methodology-always", "06-project-structure-organization-always"]
 ---
 
-# 开发流程优化建议
+# 开发优化详细指导手册
 
-## 🎯 基于规则文件分析的优化建议
+## 🎯 使用说明
+本手册由Always规则触发，提供详细的技术指导和最佳实践。
 
-经过深入分析所有规则文件，我发现以下可以进一步优化的方面：
+### 触发来源
+- 📋 `02-modular-development-methodology-always.md` - 模块化开发时参考
+- 📁 `06-project-structure-organization-always.md` - 项目结构组织时参考
 
-## 📋 第一阶段优化建议：需求分析增强
+## 🎯 手动参考指导
+开发者根据具体项目需求手动参考相应章节。
 
-### 1. 需求可视化
-```markdown
-# 建议在PRD中添加：
-## 🎨 需求可视化
-- 用户旅程图 (User Journey Map)
-- 业务流程图 (Business Process Diagram)  
-- 数据流图 (Data Flow Diagram)
-- 系统边界图 (System Context Diagram)
-```
+## 🏗️ 项目结构详细规范
 
-### 2. 需求优先级矩阵
-```markdown
-# 建议使用MoSCoW方法：
-- Must have (必须有)
-- Should have (应该有)  
-- Could have (可以有)
-- Won't have (不会有)
-```
-
-## 🏗️ 第二阶段优化建议：设计阶段增强
-
-### 1. 设计系统完整性
-```html
-<!-- 建议在design-preview.html中添加更多内容 -->
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <title>完整UI设计系统预览</title>
-    <style>
-        /* 设计系统样式 */
-        :root {
-            --primary-color: #1890ff;
-            --success-color: #52c41a;
-            --warning-color: #faad14;
-            --error-color: #f5222d;
-            --text-color: #262626;
-            --border-color: #d9d9d9;
-            --background-color: #fafafa;
-        }
-        
-        .design-system { margin-bottom: 40px; }
-        .component-showcase { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-        .component-demo { border: 1px solid var(--border-color); padding: 20px; border-radius: 8px; }
-        .color-palette { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
-        .color-item { width: 100px; height: 60px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: white; font-size: 12px; }
-        .typography-demo { margin: 20px 0; }
-        .spacing-demo { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
-        .spacing-box { background: var(--primary-color); color: white; padding: 10px; border-radius: 4px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>🎨 完整UI设计系统</h1>
-        
-        <!-- 颜色系统 -->
-        <section class="design-system">
-            <h2>🎨 颜色系统</h2>
-            <div class="color-palette">
-                <div class="color-item" style="background: var(--primary-color)">主色调<br>#1890ff</div>
-                <div class="color-item" style="background: var(--success-color)">成功色<br>#52c41a</div>
-                <div class="color-item" style="background: var(--warning-color)">警告色<br>#faad14</div>
-                <div class="color-item" style="background: var(--error-color)">错误色<br>#f5222d</div>
-            </div>
-        </section>
-        
-        <!-- 字体系统 -->
-        <section class="design-system">
-            <h2>📝 字体系统</h2>
-            <div class="typography-demo">
-                <h1>大标题 - 24px/32px</h1>
-                <h2>中标题 - 20px/28px</h2>
-                <h3>小标题 - 16px/24px</h3>
-                <p>正文 - 14px/22px</p>
-                <small>辅助文字 - 12px/20px</small>
-            </div>
-        </section>
-        
-        <!-- 间距系统 -->
-        <section class="design-system">
-            <h2>📏 间距系统</h2>
-            <div class="spacing-demo">
-                <div class="spacing-box" style="padding: 4px;">4px</div>
-                <div class="spacing-box" style="padding: 8px;">8px</div>
-                <div class="spacing-box" style="padding: 16px;">16px</div>
-                <div class="spacing-box" style="padding: 24px;">24px</div>
-                <div class="spacing-box" style="padding: 32px;">32px</div>
-            </div>
-        </section>
-        
-        <!-- 组件展示 -->
-        <section class="design-system">
-            <h2>🧩 组件展示</h2>
-            <div class="component-showcase">
-                <div class="component-demo">
-                    <h3>按钮组件</h3>
-                    <button style="background: var(--primary-color); color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">主要按钮</button>
-                    <button style="background: transparent; color: var(--primary-color); border: 1px solid var(--primary-color); padding: 8px 16px; border-radius: 4px; cursor: pointer; margin-left: 8px;">次要按钮</button>
-                </div>
-                
-                <div class="component-demo">
-                    <h3>输入框组件</h3>
-                    <input type="text" placeholder="请输入内容" style="width: 100%; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 4px; box-sizing: border-box;">
-                </div>
-                
-                <div class="component-demo">
-                    <h3>卡片组件</h3>
-                    <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; background: white;">
-                        <h4 style="margin: 0 0 8px 0;">卡片标题</h4>
-                        <p style="margin: 0; color: #666;">卡片内容描述</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-        
-        <!-- 页面布局展示 -->
-        <section class="design-system">
-            <h2>📱 页面布局展示</h2>
-            <!-- 这里展示每个页面的线框图 -->
-        </section>
-    </div>
-</body>
-</html>
-```
-
-### 2. 交互原型
-建议使用工具创建可交互的原型：
-- Figma原型链接
-- 或者简单的HTML交互演示
-
-## 💻 第三阶段优化建议：开发阶段增强
-
-### 1. 开发环境标准化
+### Rust项目结构标准
 ```bash
-# 建议添加开发环境检查脚本
-#!/bin/bash
-echo "🔍 检查开发环境..."
+# 库项目结构
+my-lib/
+├── Cargo.toml
+├── src/
+│   ├── lib.rs          # 库入口
+│   ├── modules/        # 功能模块
+│   │   ├── mod.rs
+│   │   ├── user.rs
+│   │   └── device.rs
+│   └── utils/          # 工具函数
+│       ├── mod.rs
+│       └── helpers.rs
+├── tests/              # 集成测试
+├── examples/           # 使用示例
+└── benches/           # 性能测试
 
-# 检查Node.js版本
-node_version=$(node -v | cut -d'v' -f2)
-required_node="16.0.0"
-if [ "$(printf '%s\n' "$required_node" "$node_version" | sort -V | head -n1)" != "$required_node" ]; then
-    echo "❌ Node.js版本过低，需要 >= $required_node"
-    exit 1
-fi
-
-# 检查包管理器
-if ! command -v npm &> /dev/null; then
-    echo "❌ 缺少npm包管理器"
-    exit 1
-fi
-
-# 检查Git配置
-if ! git config user.name &> /dev/null; then
-    echo "❌ Git用户名未配置"
-    exit 1
-fi
-
-echo "✅ 开发环境检查通过"
+# 二进制项目结构
+my-app/
+├── Cargo.toml
+├── src/
+│   ├── main.rs         # 程序入口
+│   ├── cli/           # 命令行处理
+│   ├── config/        # 配置管理
+│   └── handlers/      # 业务处理
+└── resources/         # 资源文件
 ```
 
-### 2. 代码质量门禁
+### Node.js项目结构标准
+```bash
+# 前端React项目
+my-frontend/
+├── package.json
+├── src/
+│   ├── index.tsx       # 应用入口
+│   ├── components/     # 可复用组件
+│   │   ├── common/    # 通用组件
+│   │   └── pages/     # 页面组件
+│   ├── services/      # API服务
+│   ├── utils/         # 工具函数
+│   ├── hooks/         # 自定义Hook
+│   ├── types/         # TypeScript类型
+│   └── assets/        # 静态资源
+├── public/            # 公共资源
+└── tests/            # 测试文件
+
+# 后端Node.js项目
+my-backend/
+├── package.json
+├── src/
+│   ├── index.ts       # 服务入口
+│   ├── routes/        # 路由定义
+│   ├── controllers/   # 控制器
+│   ├── services/      # 业务逻辑
+│   ├── models/        # 数据模型
+│   ├── middleware/    # 中间件
+│   ├── utils/         # 工具函数
+│   └── config/        # 配置管理
+└── tests/            # 测试文件
+```
+
+## 🔧 依赖管理详细指导
+
+### Rust依赖管理最佳实践
+```toml
+# Cargo.toml 依赖版本策略
+[dependencies]
+# 核心依赖：使用精确版本
+serde = "=1.0.193"
+tokio = "=1.35.1"
+
+# 开发工具：使用兼容版本
+log = "~0.4.20"          # 补丁版本更新
+env_logger = "^0.10.1"   # 次版本更新
+
+# 可选功能
+serde_json = { version = "1.0", optional = true }
+
+[dev-dependencies]
+# 测试依赖可以更宽松
+criterion = "0.5"
+
+[features]
+default = ["json"]
+json = ["serde_json"]
+```
+
+### Node.js依赖管理最佳实践
 ```json
-// package.json中添加质量检查脚本
 {
-  "scripts": {
-    "lint": "eslint src/ --ext .ts,.tsx,.js,.jsx",
-    "lint:fix": "eslint src/ --ext .ts,.tsx,.js,.jsx --fix",
-    "type-check": "tsc --noEmit",
-    "test": "jest",
-    "test:coverage": "jest --coverage",
-    "quality-check": "npm run lint && npm run type-check && npm run test",
-    "pre-commit": "npm run quality-check && npm run build"
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "axios": "~1.6.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "typescript": "~5.3.0",
+    "eslint": "^8.55.0"
+  },
+  "peerDependencies": {
+    "react": ">=16.8.0"
   }
 }
+```
+
+### 依赖冲突解决策略
+```bash
+# Rust项目依赖冲突检查
+cargo tree --duplicates
+
+# Node.js项目依赖冲突解决
+npm ls --depth=0
+npm audit fix
+npm dedupe
+
+# 清理和重新安装
+rm -rf node_modules package-lock.json
+npm install
+```
+
+## 🛠️ 配置管理详细指导
+
+### 统一配置架构模式
+```rust
+// Rust配置管理示例
+use serde::{Deserialize, Serialize};
+use std::env;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub server: ServerConfig,
+    pub database: DatabaseConfig,
+    pub logging: LoggingConfig,
+    pub features: FeatureFlags,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerConfig {
+    pub host: String,
+    pub port: u16,
+    pub workers: usize,
+}
+
+impl AppConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Ok(AppConfig {
+            server: ServerConfig {
+                host: env::var("SERVER_HOST").unwrap_or_else(|_| "127.0.0.1".to_string()),
+                port: env::var("SERVER_PORT")
+                    .unwrap_or_else(|_| "8080".to_string())
+                    .parse()
+                    .map_err(|_| ConfigError::InvalidPort)?,
+                workers: env::var("SERVER_WORKERS")
+                    .unwrap_or_else(|_| "4".to_string())
+                    .parse()
+                    .unwrap_or(4),
+            },
+            database: DatabaseConfig::from_env()?,
+            logging: LoggingConfig::from_env()?,
+            features: FeatureFlags::from_env()?,
+        })
+    }
+}
+```
+
+### 环境变量管理策略
+```bash
+# .env.example - 开发环境模板
+NODE_ENV=development
+PORT=3000
+DATABASE_URL=postgresql://user:password@localhost:5432/dbname
+JWT_SECRET=your-super-secret-jwt-key
+REDIS_URL=redis://localhost:6379
+LOG_LEVEL=info
+
+# .env.production - 生产环境模板
+NODE_ENV=production
+PORT=8080
+DATABASE_URL=${DATABASE_URL}
+JWT_SECRET=${JWT_SECRET}
+REDIS_URL=${REDIS_URL}
+LOG_LEVEL=warn
 ```
 
 ### 3. 自动化代码生成

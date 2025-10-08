@@ -1,4 +1,18 @@
+---
+type: "always_apply"
+description: "API设计一致性规范 - User Guidelines的强制补充，确保前后端API一致"
+priority: 10
+triggers: ["manual:development-optimization"]
+---
+
 # API设计和使用一致性规范
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的API一致性原则**
+
+### 触发下层规则
+- 📖 **手动参考**: `development-optimization-manual.md` - 详细API设计指导
 
 ## 🚨 核心问题：API使用不一致导致前后端冲突
 

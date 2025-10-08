@@ -1,14 +1,20 @@
 ---
-type: "always_apply"
-description: "质量门禁自动化 - 确保每个环节质量达标"
-priority: 3
+type: "auto"
+description: "质量门禁自动化 - 由Always规则触发的自动质量控制"
+trigger_condition: "模块开发|质量检查|门禁|测试"
+triggered_by: ["02-modular-development-methodology-always"]
 ---
 
 # 质量门禁自动化
 
-## 🎯 核心理念：自动化质量控制，人工智能辅助
+## 🎯 自动触发条件
+当检测到以下关键词时自动触发：
+- "模块开发"、"质量检查"、"门禁"、"测试"
+- 由 `02-modular-development-methodology-always.md` 触发
 
-**每个开发环节都有自动化质量门禁，AI必须通过所有门禁才能继续**
+## 🎯 核心理念：自动化质量控制
+
+**每个开发环节都有自动化质量门禁，检测到相关活动时自动执行**
 
 ## 🚪 质量门禁体系
 
@@ -49,15 +55,17 @@ sleep 30
 npx playwright test || exit 1
 ```
 
-## 🤖 AI执行强制要求
+## 🤖 自动执行流程
 
-### 1. 门禁执行顺序
+### 1. 自动门禁执行顺序
 ```bash
-# AI必须按顺序执行所有门禁
+# 自动按顺序执行所有门禁
+echo "🔄 自动触发质量门禁检查..."
+
 ./gate-1-requirements.sh    # 需求分析门禁
 ./gate-2-design.sh          # 系统设计门禁
 
-# 对每个模块执行开发门禁
+# 自动对每个模块执行开发门禁
 for module in modules/*/; do
     module_name=$(basename "$module")
     ./gate-3-module-development.sh "$module_name"
@@ -66,14 +74,14 @@ done
 ./gate-4-integration.sh     # 集成测试门禁
 ```
 
-### 2. 门禁失败处理
+### 2. 自动失败处理
 ```bash
-# 任何门禁失败都必须停止
+# 任何门禁失败都自动停止
 if ! ./gate-X-xxx.sh; then
-    echo "🚫 质量门禁失败，禁止继续！"
-    echo "📋 必须修复以下问题："
+    echo "🚫 自动质量门禁失败，停止执行！"
+    echo "📋 自动生成问题报告："
     cat gate-failure-report.log
-    echo "🔄 修复完成后重新执行门禁"
+    echo "🔄 修复完成后将重新自动执行门禁"
     exit 1
 fi
 ```
@@ -116,33 +124,4 @@ $ ./gate-4-integration.sh
 
 ---
 
-**🔒 记住：质量门禁是底线，不是建议！AI必须严格执行！**
-
-### 自动检测AI跳过门禁
-```bash
-#!/bin/bash
-# detect-gate-bypass.sh
-
-echo "🔍 检测AI是否跳过质量门禁..."
-
-# 检查是否有门禁执行记录
-if [ ! -f "gate-execution.log" ]; then
-    echo "❌ 未发现门禁执行记录，AI可能跳过了质量门禁"
-    exit 1
-fi
-
-# 检查所有门禁是否都执行了
-required_gates=("gate-1" "gate-2" "gate-3" "gate-4")
-for gate in "${required_gates[@]}"; do
-    if ! grep -q "$gate.*通过" gate-execution.log; then
-        echo "❌ 门禁 $gate 未执行或未通过"
-        exit 1
-    fi
-done
-
-echo "✅ 所有质量门禁都已正确执行"
-```
-
----
-
-**🔒 记住：质量门禁是底线，不是建议！AI必须严格执行！**
+**🔒 自动触发：检测到质量相关活动时立即执行门禁检查！**

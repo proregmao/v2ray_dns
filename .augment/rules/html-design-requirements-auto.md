@@ -1,9 +1,16 @@
 ---
 type: "auto"
-description: "HTML设计展示强制要求"
+description: "HTML设计展示自动触发 - 检测到HTML设计关键词时自动执行"
+trigger_condition: "HTML设计|前端设计|UI设计"
+triggered_by: ["User Guidelines"]
 ---
 
-# HTML设计展示强制要求
+# HTML设计展示自动触发
+
+## 🎯 自动触发条件
+当检测到以下关键词时自动触发：
+- "HTML设计"、"前端设计"、"UI设计"
+- 由 User Guidelines 触发
 
 ## 🖥️ 核心原则
 

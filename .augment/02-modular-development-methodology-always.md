@@ -1,10 +1,19 @@
 ---
 type: "always_apply"
-description: "模块化开发方法论 - 解决大项目复杂度问题"
+description: "模块化开发方法论 - User Guidelines的强制补充，解决大项目复杂度"
 priority: 2
+triggers: ["auto:quality-gates-automation", "manual:development-optimization"]
 ---
 
 # 模块化开发方法论
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的模块化设计原则**
+
+### 触发下层规则
+- 🔄 **自动触发**: `quality-gates-automation-auto.md` - 质量门禁自动化
+- 📖 **手动参考**: `development-optimization-manual.md` - 详细开发指导
 
 ## 🎯 核心理念：分而治之，渐进集成
 
@@ -107,67 +116,50 @@ npx playwright test || exit 1
 
 
 
-## 🎯 AI执行要求
+## 🎯 强制执行要求
 
-### 1. 开始大项目开发前：
+### 1. 大项目开发前强制执行：
 ```bash
+# 强制执行整体设计
 ./execute-phase-1-2.sh
+
+# 强制生成模块拆分方案
 ./generate-module-split-plan.sh
+
+# 强制验证拆分方案合理性
 ./validate-split-plan.sh
+
+# 🔄 自动触发质量门禁规则
+echo "触发 quality-gates-automation-auto.md"
 ```
 
-### 2. 每个模块开发时：
+### 2. 每个模块开发时强制执行：
 ```bash
+# 强制独立开发
 cd modules/current-module/
+
+# 强制通过质量门禁
 ./quality-gate-check.sh
+
+# 强制提供完整文档
 ./generate-module-docs.sh
+
+# 📖 可参考详细开发指导
+echo "可参考 development-optimization-manual.md"
 ```
 
-### 3. 集成时：
+### 3. 集成时强制执行：
 ```bash
+# 强制渐进式集成
 ./progressive-integration.sh
+
+# 强制每次集成后验证
 ./validate-integration.sh
+
+# 强制记录集成结果
 ./log-integration-results.sh
 ```
 
 ---
 
-**🔒 记住：模块化不是目的，而是降低复杂度、提高质量的手段！**
-```bash
-# 必须先执行整体设计
-./execute-phase-1-2.sh
-
-# 必须生成模块拆分方案
-./generate-module-split-plan.sh
-
-# 必须验证拆分方案合理性
-./validate-split-plan.sh
-```
-
-### 2. 每个模块开发时：
-```bash
-# 必须独立开发
-cd modules/current-module/
-
-# 必须通过质量门禁
-./quality-gate-check.sh
-
-# 必须提供完整文档
-./generate-module-docs.sh
-```
-
-### 3. 集成时：
-```bash
-# 必须渐进式集成
-./progressive-integration.sh
-
-# 必须每次集成后验证
-./validate-integration.sh
-
-# 必须记录集成结果
-./log-integration-results.sh
-```
-
----
-
-**🔒 记住：模块化不是目的，而是降低复杂度、提高质量的手段！**
+**🔒 记住：作为User Guidelines的强制补充，模块化开发必须严格执行！**

@@ -1,10 +1,18 @@
 ---
 type: "always_apply"
-description: "项目结构组织规范 - 分类清晰，职责明确"
+description: "项目结构组织规范 - User Guidelines的强制补充，确保结构清晰"
 priority: 6
+triggers: ["manual:development-optimization"]
 ---
 
 # 项目结构组织规范
+
+## 🎯 作为User Guidelines的强制补充
+
+**本规则强制执行User Guidelines中的项目结构规范**
+
+### 触发下层规则
+- 📖 **手动参考**: `development-optimization-manual.md` - 详细项目结构指导
 
 ## 🎯 核心原则：分类清晰，职责明确
 
@@ -100,23 +108,37 @@ export const registerUser = async (userData: UserInput) => {
     └── common.ts           # 通用类型
 ```
 
-## 🎯 AI执行要求
+## 🎯 强制执行要求
 
 ### 1. 项目创建时强制执行
 ```bash
-# AI创建项目时必须执行
+# 强制创建标准项目结构
 ./scripts/create-project-structure.sh
 
-# 检查结构是否符合规范
+# 强制检查结构是否符合规范
 ./scripts/check-project-structure.sh
+
+# 📖 可参考详细结构指导
+echo "可参考 development-optimization-manual.md 获取详细指导"
 ```
 
 ### 2. 代码编写时强制要求
-- **禁止在根目录放置源代码文件**
-- **相同功能的代码必须放在同一目录**
-- **重复代码必须提取为公共函数**
-- **每个模块必须有清晰的职责边界**
+- **强制禁止**在根目录放置源代码文件
+- **强制要求**相同功能的代码必须放在同一目录
+- **强制要求**重复代码必须提取为公共函数
+- **强制要求**每个模块必须有清晰的职责边界
+
+### 3. 结构验证强制检查
+```bash
+# 强制执行结构验证
+find . -name "*.ts" -o -name "*.js" | grep -v node_modules | while read file; do
+    if [[ "$file" =~ ^\.\/[^\/]+\.(ts|js)$ ]]; then
+        echo "❌ 发现根目录源码文件: $file"
+        exit 1
+    fi
+done
+```
 
 ---
 
-**🔒 记住：良好的项目结构是代码可维护性的基础！**
+**🔒 记住：作为User Guidelines的强制补充，项目结构规范必须严格执行！**

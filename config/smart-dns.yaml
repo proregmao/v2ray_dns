@@ -11,34 +11,35 @@ server:
   enable_iptables_redirect: true
   # 是否自动接管系统DNS设置（需要sudo权限）
   enable_dns_takeover: false
+  # 工作线程数（可选，默认为CPU核心数）
+  worker_threads: null
+  # 请求超时时间（秒）
+  request_timeout:
+    secs: 10
+    nanos: 0
 
 # 智能分流配置
 routing:
   # 是否启用智能分流
-  enabled: true
-  # GeoSite数据库路径（可选，如果不指定则使用内置规则）
-  geosite_db_path: null
+  smart_routing_enabled: true
   # 是否启用期望IP验证
-  enable_expected_ip_check: true
+  expected_ip_check: true
   # 自定义分流规则
   custom_rules:
     # 示例：百度相关域名使用直连DNS
-    - name: "百度服务"
-      pattern: "baidu.com"
+    - pattern: "baidu.com"
       rule_type: "domain-suffix"
       dns_type: "direct"
       priority: 100
-    
+
     # 示例：Google服务使用远程DNS
-    - name: "Google服务"
-      pattern: "google.com"
+    - pattern: "google.com"
       rule_type: "domain-suffix"
       dns_type: "remote"
       priority: 100
-    
+
     # 示例：GitHub使用远程DNS
-    - name: "GitHub"
-      pattern: "github.com"
+    - pattern: "github.com"
       rule_type: "domain-suffix"
       dns_type: "remote"
       priority: 100
@@ -57,7 +58,9 @@ upstream:
     - "208.67.222.222:53"     # OpenDNS
   
   # 查询超时时间（秒）
-  timeout: 5
+  timeout:
+    secs: 5
+    nanos: 0
   # 重试次数
   retry_count: 2
 
@@ -68,7 +71,9 @@ cache:
   # 缓存大小（条目数）
   size: 10000
   # 缓存TTL（秒）
-  ttl: 300
+  ttl:
+    secs: 300
+    nanos: 0
 
 # 日志配置
 logging:
@@ -78,3 +83,13 @@ logging:
   file_enabled: false
   # 日志文件路径（如果启用文件日志）
   file_path: null
+  # 是否使用JSON格式
+  json_format: false
+  # 是否显示目标
+  show_target: true
+  # 是否显示线程
+  show_thread: false
+  # 是否显示位置
+  show_location: false
+  # 是否启用颜色
+  enable_color: true

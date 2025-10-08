@@ -1,9 +1,18 @@
 ---
 type: "always_apply"
-description: "防AI幻觉强制执行规则 - 最高优先级"
+description: "防AI幻觉强制执行规则 - User Guidelines的最高优先级强制补充"
+priority: 1
+triggers: ["auto:completion-verification"]
 ---
 
 # 防AI幻觉强制执行规则
+
+## 🎯 作为User Guidelines的最高优先级强制补充
+
+**本规则是User Guidelines防幻觉原则的强制执行版本**
+
+### 触发下层规则
+- 🔄 **自动触发**: `completion-verification-auto.md` - 完成度验证自动检查
 
 ## 🚨 核心原则：零容忍幻觉行为
 

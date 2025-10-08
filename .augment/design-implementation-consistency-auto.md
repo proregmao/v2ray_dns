@@ -1,30 +1,37 @@
 ---
 type: "auto"
-description: "设计文档与开发实现一致性强制规则"
+description: "设计实现一致性自动检查 - 检测到第三阶段开发时自动触发"
+trigger_condition: "第三阶段|开发实现|设计一致性"
+triggered_by: ["rules/07-design-implementation-consistency-always"]
 ---
 
-# 设计文档与开发实现一致性强制规则
+# 设计实现一致性自动检查
+
+## 🎯 自动触发条件
+当检测到以下关键词时自动触发：
+- "第三阶段"、"开发实现"、"设计一致性"
+- 由 `07-design-implementation-consistency-always.md` 触发
 
 ## 🚨 核心问题解决
 
 ### 问题：开发实现与设计文档严重不符
-**根本原因**: 第三阶段开发时没有严格按照第二阶段设计文档执行
+**自动检测**: 第三阶段开发时自动验证是否按照第二阶段设计文档执行
 
-## 🔒 强制执行规则
+## 🔒 自动执行检查
 
-### 📋 第三阶段开发前强制检查
+### 📋 第三阶段开发前自动检查
 
-**🚫 禁止开始开发，除非通过以下检查：**
+**🚫 自动阻止开发，除非通过以下检查：**
 
-#### 1. **设计文档完整性验证**
+#### 1. **自动设计文档完整性验证**
 ```bash
 #!/bin/bash
-echo "🔍 检查第二阶段设计文档完整性..."
+echo "🔍 自动检查第二阶段设计文档完整性..."
 
-# 检查必需的设计文档
+# 自动检查必需的设计文档
 required_docs=(
   "docs/02-design/architecture.md"
-  "docs/02-design/database-design.md" 
+  "docs/02-design/database-design.md"
   "docs/02-design/api-specification.md"
   "docs/02-design/ui-design/design-system.md"
   "docs/02-design/ui-design/common-styles.css"
