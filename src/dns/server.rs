@@ -132,34 +132,68 @@ impl SmartDnsServer {
             self.setup_dns_takeover().await?;
         }
 
-        // 智能绑定地址处理
-        let bind_addr = if self.bind_address == "0.0.0.0" {
-            // 如果配置为0.0.0.0，直接绑定到0.0.0.0让系统监听所有接口
-            format!("0.0.0.0:{}", actual_port)
+        // 智能绑定地址处理 - 修复127.0.0.1响应问题
+        if self.bind_address == "0.0.0.0" {
+            // 如果配置为0.0.0.0，我们需要绑定到所有具体的接口地址
+            // 而不是绑定到0.0.0.0，这样可以确保响应时使用正确的源地址
+            info!("🔧 检测到0.0.0.0配置，将绑定到所有具体接口地址");
+
+            let bind_addresses = resolve_bind_addresses(&self.bind_address, actual_port)
+                .context("解析绑定地址失败")?;
+
+            // 为每个地址创建一个socket
+            let mut sockets = Vec::new();
+            for addr in &bind_addresses {
+                match UdpSocket::bind(addr).await {
+                    Ok(socket) => {
+                        info!("✅ 成功绑定到: {}", addr);
+                        sockets.push(socket);
+                    }
+                    Err(e) => {
+                        warn!("⚠️ 绑定到 {} 失败: {}", addr, e);
+                    }
+                }
+            }
+
+            if sockets.is_empty() {
+                return Err(anyhow::anyhow!("无法绑定到任何地址"));
+            }
+
+            info!("✅ DNS服务器启动成功，绑定到 {} 个地址", sockets.len());
+
+            // 为每个socket启动一个处理任务
+            let mut tasks = Vec::new();
+            for socket in sockets {
+                let handler = self.handler.clone();
+                let signal_handler = self.signal_handler.clone();
+
+                let task = tokio::spawn(async move {
+                    Self::run_single_socket_loop(socket, handler, signal_handler).await
+                });
+                tasks.push(task);
+            }
+
+            // 等待所有任务完成
+            for task in tasks {
+                if let Err(e) = task.await {
+                    error!("Socket处理任务失败: {}", e);
+                }
+            }
+
+            return Ok(());
         } else {
             // 如果配置为具体IP，绑定到该IP
-            format!("{}:{}", self.bind_address, actual_port)
-        };
+            let bind_addr = format!("{}:{}", self.bind_address, actual_port);
+            let socket = UdpSocket::bind(&bind_addr).await
+                .context(format!("绑定UDP套接字失败: {}", bind_addr))?;
 
-        let socket = UdpSocket::bind(&bind_addr).await
-            .context(format!("绑定UDP套接字失败: {}", bind_addr))?;
+            info!("✅ DNS服务器启动成功，监听地址: {}", bind_addr);
 
-        // 解析绑定地址用于显示信息
-        let bind_addresses = resolve_bind_addresses(&self.bind_address, actual_port)
-            .context("解析绑定地址失败")?;
-
-        info!("✅ DNS服务器启动成功，监听地址: {}", bind_addr);
-
-        // 记录所有可用的绑定地址
-        if bind_addresses.len() > 1 {
-            info!("📋 所有可用绑定地址:");
-            for addr in &bind_addresses {
-                info!("  - {}", addr);
-            }
+            // 运行单个socket的服务器主循环
+            return Self::run_single_socket_loop(socket, self.handler.clone(), self.signal_handler.clone()).await;
         }
 
-        // 运行服务器主循环
-        self.run_server_loop(socket).await?;
+
 
         // 清理资源
         self.cleanup().await?;
@@ -221,12 +255,16 @@ impl SmartDnsServer {
         Ok(())
     }
 
-    /// 运行服务器主循环
-    async fn run_server_loop(&self, socket: UdpSocket) -> Result<()> {
+    /// 运行单个socket的服务器主循环
+    async fn run_single_socket_loop(
+        socket: UdpSocket,
+        handler: Arc<DnsRequestHandler>,
+        signal_handler: Arc<SignalHandler>
+    ) -> Result<()> {
         info!("🔄 开始DNS服务器主循环");
 
         let socket = Arc::new(socket);
-        let mut shutdown_rx = self.signal_handler.subscribe();
+        let mut shutdown_rx = signal_handler.subscribe();
         let mut buffer = [0u8; 512];
 
         loop {
@@ -237,13 +275,13 @@ impl SmartDnsServer {
                         Ok((len, src)) => {
                             debug!("📨 收到DNS请求，来源: {}, 长度: {}", src, len);
                             
-                            let handler = self.handler.clone();
+                            let handler_clone = handler.clone();
                             let socket_clone = socket.clone();
                             let data = buffer[..len].to_vec();
                             
                             // 在新任务中处理请求
                             tokio::spawn(async move {
-                                if let Err(e) = Self::handle_dns_request(handler, socket_clone, src, data).await {
+                                if let Err(e) = Self::handle_dns_request(handler_clone, socket_clone, src, data).await {
                                     error!("处理DNS请求失败: {}", e);
                                 }
                             });
@@ -272,6 +310,12 @@ impl SmartDnsServer {
         src: SocketAddr,
         data: Vec<u8>,
     ) -> Result<()> {
+        // 添加调试信息
+        debug!("🔍 处理DNS请求详情:");
+        debug!("  来源地址: {}", src);
+        debug!("  数据长度: {} 字节", data.len());
+        debug!("  数据内容: {:02x?}", &data[..std::cmp::min(data.len(), 50)]);
+
         // 处理DNS请求
         let response = handler.handle_request(&data).await?;
 

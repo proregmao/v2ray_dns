@@ -92,9 +92,9 @@ cache:
   # 是否启用缓存
   enabled: true
   # 缓存大小（条目数）
-  size: 10000
-  # 缓存TTL（秒）
-  ttl: 300
+  size: 50000
+  # 缓存TTL（秒）- 增加到30分钟减少解析不一致
+  ttl: 1800
 
 # 日志配置
 logging:
