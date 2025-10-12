@@ -39,9 +39,7 @@ server:
   # 工作线程数（可选，默认为CPU核心数）
   worker_threads: null
   # 请求超时时间（秒）
-  request_timeout:
-    secs: 10
-    nanos: 0
+  request_timeout: 10
   # 最大并发查询数
   max_concurrent_queries: 1000
 
@@ -76,21 +74,16 @@ upstream:
   # 直连DNS服务器（用于国内域名）
   direct_dns:
     - "223.5.5.5:53"          # 阿里DNS
-    - "223.6.6.6:53"          # 阿里DNS备用
-    - "119.29.29.29:53"       # 腾讯DNS
-    - "114.114.114.114:53"    # 114DNS
+    - "202.103.24.68:53"      # 中国电信DNS
+
 
   # 远程DNS服务器（用于国外域名）
   remote_dns:
     - "1.1.1.1:53"            # Cloudflare DNS
-    - "1.0.0.1:53"            # Cloudflare DNS备用
-    - "8.8.8.8:53"            # Google DNS
-    - "208.67.222.222:53"     # OpenDNS
+    - "9.9.9.9:53"            # Quad9 DNS
 
   # 查询超时时间（秒）
-  timeout:
-    secs: 5
-    nanos: 0
+  timeout: 5
   # 重试次数
   retry_count: 2
 
@@ -101,9 +94,7 @@ cache:
   # 缓存大小（条目数）
   size: 10000
   # 缓存TTL（秒）
-  ttl:
-    secs: 300
-    nanos: 0
+  ttl: 300
 
 # 日志配置
 logging:

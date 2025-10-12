@@ -34,6 +34,12 @@ pub use dns::handler::DnsRequestHandler;
 /// 配置管理模块
 pub mod config;
 
+/// 命令行接口模块
+pub mod cli;
+
+/// 服务器启动器模块
+pub mod launcher;
+
 /// 系统管理模块
 pub mod system {
     pub mod port_manager;

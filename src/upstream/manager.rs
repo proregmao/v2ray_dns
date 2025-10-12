@@ -12,6 +12,9 @@ use anyhow::{Result, Context};
 use trust_dns_proto::op::Message;
 use trust_dns_proto::serialize::binary::{BinDecodable, BinEncodable};
 use trust_dns_proto::rr::RecordType;
+use tokio::sync::Mutex as AsyncMutex;
+use std::collections::VecDeque;
+use std::sync::Arc;
 
 use crate::config::UpstreamConfig;
 use crate::upstream::encrypted_dns::{EncryptedDnsClient, EncryptedDnsFactory};
@@ -27,6 +30,63 @@ pub enum DnsServerType {
     DoT(String),
 }
 
+/// UDP套接字池
+struct SocketPool {
+    sockets: Arc<AsyncMutex<VecDeque<UdpSocket>>>,
+    max_size: usize,
+}
+
+impl std::fmt::Debug for SocketPool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SocketPool")
+            .field("max_size", &self.max_size)
+            .finish()
+    }
+}
+
+impl SocketPool {
+    fn new(max_size: usize) -> Self {
+        Self {
+            sockets: Arc::new(AsyncMutex::new(VecDeque::new())),
+            max_size,
+        }
+    }
+
+    async fn get_socket(&self) -> Result<UdpSocket> {
+        let mut sockets = self.sockets.lock().await;
+
+        if let Some(socket) = sockets.pop_front() {
+            return Ok(socket);
+        }
+
+        // 如果池中没有套接字，创建新的
+        drop(sockets); // 释放锁
+        self.create_socket().await
+    }
+
+    async fn return_socket(&self, socket: UdpSocket) {
+        let mut sockets = self.sockets.lock().await;
+        if sockets.len() < self.max_size {
+            sockets.push_back(socket);
+        }
+        // 如果池已满，让套接字自动销毁
+    }
+
+    async fn create_socket(&self) -> Result<UdpSocket> {
+        match UdpSocket::bind("0.0.0.0:0").await {
+            Ok(socket) => Ok(socket),
+            Err(e) => {
+                warn!("创建UDP套接字失败: {}, 尝试使用系统分配的端口", e);
+                match UdpSocket::bind("[::]:0").await {
+                    Ok(socket) => Ok(socket),
+                    Err(_) => UdpSocket::bind("127.0.0.1:0").await
+                        .context("创建UDP套接字失败")
+                }
+            }
+        }
+    }
+}
+
 /// 上游DNS管理器
 #[derive(Debug)]
 pub struct UpstreamDnsManager {
@@ -38,6 +98,8 @@ pub struct UpstreamDnsManager {
     remote_servers: Vec<DnsServerType>,
     /// 加密DNS客户端缓存
     encrypted_clients: Mutex<std::collections::HashMap<String, EncryptedDnsClient>>,
+    /// UDP套接字池
+    socket_pool: SocketPool,
 }
 
 impl UpstreamDnsManager {
@@ -58,6 +120,7 @@ impl UpstreamDnsManager {
             direct_servers,
             remote_servers,
             encrypted_clients: Mutex::new(std::collections::HashMap::new()),
+            socket_pool: SocketPool::new(10), // 最多保持10个套接字
         })
     }
 
@@ -92,10 +155,13 @@ impl UpstreamDnsManager {
 
         // 确定使用哪组服务器
         let server_types = if servers == self.config.direct_dns {
+            info!("🇨🇳 使用直连DNS服务器（中国域名）: {:?}", servers);
             &self.direct_servers
         } else if servers == self.config.remote_dns {
+            info!("🌍 使用远程DNS服务器（外国域名）: {:?}", servers);
             &self.remote_servers
         } else {
+            info!("🔧 使用自定义DNS服务器: {:?}", servers);
             // 解析自定义服务器
             let custom_servers = Self::parse_servers(servers)?;
             return self.query_server_types(request, &custom_servers).await;
@@ -110,11 +176,11 @@ impl UpstreamDnsManager {
 
         // 尝试每个服务器
         for server in servers {
-            debug!("📡 查询DNS服务器: {:?}", server);
+            info!("📡 正在查询DNS服务器: {:?}", server);
 
             match self.query_single_server_type(request, server).await {
                 Ok(response) => {
-                    debug!("✅ DNS查询成功: {:?}", server);
+                    info!("✅ DNS查询成功，使用服务器: {:?}", server);
                     return Ok(response);
                 }
                 Err(e) => {
@@ -289,25 +355,42 @@ impl UpstreamDnsManager {
 
     /// 查询单个服务器
     async fn query_single_server(&self, request_data: &[u8], server_addr: SocketAddr) -> Result<Message> {
-        // 创建UDP套接字
-        let socket = UdpSocket::bind("0.0.0.0:0").await
-            .context("创建UDP套接字失败")?;
+        // 从套接字池获取套接字
+        let socket = self.socket_pool.get_socket().await?;
+
+        // 设置套接字选项
+        socket.set_ttl(64).ok(); // 忽略错误，不是关键功能
 
         // 发送请求
-        socket.send_to(request_data, server_addr).await
-            .context("发送DNS请求失败")?;
+        let send_result = socket.send_to(request_data, server_addr).await;
+        if let Err(e) = send_result {
+            // 发送失败，不返回套接字到池中
+            return Err(e).context("发送DNS请求失败");
+        }
 
         // 接收响应
         let mut buffer = [0u8; 512];
-        let (len, _) = timeout(self.config.timeout, socket.recv_from(&mut buffer)).await
-            .context("DNS查询超时")?
-            .context("接收DNS响应失败")?;
+        let recv_result = timeout(self.config.timeout, socket.recv_from(&mut buffer)).await;
 
-        // 解析响应
-        let response = Message::from_bytes(&buffer[..len])
-            .context("解析DNS响应失败")?;
+        match recv_result {
+            Ok(Ok((len, _))) => {
+                // 成功接收，返回套接字到池中
+                self.socket_pool.return_socket(socket).await;
 
-        Ok(response)
+                // 解析响应
+                let response = Message::from_bytes(&buffer[..len])
+                    .context("解析DNS响应失败")?;
+                Ok(response)
+            }
+            Ok(Err(e)) => {
+                // 接收失败，不返回套接字到池中
+                Err(e).context("接收DNS响应失败")
+            }
+            Err(_) => {
+                // 超时，不返回套接字到池中
+                Err(anyhow::anyhow!("DNS查询超时"))
+            }
+        }
     }
 
     /// 并发查询多个服务器（暂时禁用，使用单一查询）
@@ -357,13 +440,23 @@ impl UpstreamDnsManager {
 
     /// 静态方法查询单个服务器（用于并发）
     async fn query_single_server_static(
-        request_data: &[u8], 
-        server_addr: SocketAddr, 
+        request_data: &[u8],
+        server_addr: SocketAddr,
         timeout_duration: Duration
     ) -> Result<Message> {
-        // 创建UDP套接字
-        let socket = UdpSocket::bind("0.0.0.0:0").await
-            .context("创建UDP套接字失败")?;
+        // 创建临时套接字（静态方法无法使用池）
+        let socket = match UdpSocket::bind("0.0.0.0:0").await {
+            Ok(socket) => socket,
+            Err(e) => {
+                warn!("创建UDP套接字失败: {}, 尝试使用系统分配的端口", e);
+                // 尝试让系统自动分配端口
+                match UdpSocket::bind("[::]:0").await {
+                    Ok(socket) => socket,
+                    Err(_) => UdpSocket::bind("127.0.0.1:0").await
+                        .context("创建UDP套接字失败")?
+                }
+            }
+        };
 
         // 发送请求
         socket.send_to(request_data, server_addr).await

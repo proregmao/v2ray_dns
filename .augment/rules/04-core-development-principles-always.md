@@ -109,14 +109,56 @@ pub type AppResult<T> = Result<T, AppError>;
 
 ### 4. 代码重复强化检查
 ```bash
-# 强制执行的重复检查
-find src/ -name "*.rs" -o -name "*.ts" -o -name "*.py" | \
-xargs grep -n "fn \|function \|def " | \
-cut -d':' -f3 | sort | uniq -d | \
-while read func; do
-    echo "❌ 发现重复函数定义: $func"
-    exit 1
-done
+# 强制执行的深度重复检查
+echo "🔍 执行深度代码重复检测..."
+
+# 检测Main函数模式重复
+detect_main_duplication() {
+    find . -name "main.rs" | while read main_file; do
+        patterns=$(grep -A 20 "fn main" "$main_file" | \
+                  grep -E "(Args::parse|env_logger::init|Config::load|setup_signal)" | \
+                  wc -l)
+        if [ "$patterns" -gt 3 ]; then
+            echo "❌ $main_file 包含重复启动模式"
+            exit 1
+        fi
+    done
+}
+
+# 检测服务器启动逻辑重复
+detect_server_duplication() {
+    find src/ -name "*.rs" | xargs grep -l "UdpSocket::bind\|TcpListener::bind" | \
+    while read server_file; do
+        bind_patterns=$(grep -c "Socket::bind\|set_nonblocking\|listen" "$server_file")
+        if [ "$bind_patterns" -gt 2 ]; then
+            echo "❌ $server_file 包含重复绑定逻辑"
+            exit 1
+        fi
+    done
+}
+
+# 检测大段代码重复
+detect_code_block_duplication() {
+    find src/ -name "*.rs" -o -name "*.ts" -o -name "*.py" | \
+    while read file; do
+        # 检测超过5行的相似代码块
+        awk 'NR>1{print prev_line $0} {prev_line=$0 "\n"}' "$file" | \
+        sort | uniq -d | \
+        while read duplicate_block; do
+            if [ ${#duplicate_block} -gt 100 ]; then
+                echo "❌ 发现重复代码块在: $file"
+                exit 1
+            fi
+        done
+    done
+}
+
+# 执行所有检测
+detect_main_duplication
+detect_server_duplication
+detect_code_block_duplication
+
+echo "✅ 代码重复检测完成"
 ```
 
 ## 🧪 强制测试标准
@@ -134,7 +176,8 @@ Documentation: >= 90%
 - [ ] 依赖无冲突且版本合理
 - [ ] 配置管理统一规范
 - [ ] 错误处理架构统一
-- [ ] 代码无重复定义
+- [ ] **代码无任何重复定义**
+- [ ] **通过深度重复检测**
 - [ ] 测试覆盖率达标
 - [ ] 编译和运行验证通过
 
@@ -147,6 +190,7 @@ echo "🔍 执行项目健康检查..."
 ./project-health-check.sh      # 综合健康检查
 ./validate-project-type.sh     # 验证项目类型明确
 ./check-architecture-consistency.sh  # 验证架构一致性
+./detect-code-duplication.sh   # 深度重复检测
 ```
 
 ### 违规检测和修复

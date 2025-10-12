@@ -100,26 +100,32 @@ pub fn get_valid_network_interfaces() -> Result<Vec<NetworkInterface>> {
         let line = line.trim();
 
         // 解析接口行 (例如: "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP>")
-        if let Some(colon_pos) = line.find(':') {
-            if let Some(second_colon) = line[colon_pos + 1..].find(':') {
-                let interface_part = &line[colon_pos + 1..colon_pos + 1 + second_colon];
-                let interface_name = interface_part.trim();
-                let flags_part = &line[colon_pos + 1 + second_colon + 1..];
+        if line.contains(": <") && !line.starts_with(" ") {
+            // 找到第一个冒号后的接口名
+            if let Some(first_colon) = line.find(':') {
+                if let Some(second_colon) = line[first_colon + 1..].find(':') {
+                    let interface_name = line[first_colon + 1..first_colon + 1 + second_colon].trim();
+                    let flags_part = &line[first_colon + 1 + second_colon + 1..];
 
-                // 保存之前的接口
-                if let Some(iface) = current_interface.take() {
-                    if !iface.addresses.is_empty() {
-                        interfaces.push(iface);
+                    // 保存之前的接口
+                    if let Some(iface) = current_interface.take() {
+                        if !iface.addresses.is_empty() {
+                            interfaces.push(iface);
+                        }
                     }
-                }
 
-                // 创建新接口
-                let is_up = flags_part.contains("UP") && !flags_part.contains("LOOPBACK");
-                current_interface = Some(NetworkInterface {
-                    name: interface_name.to_string(),
-                    addresses: Vec::new(),
-                    is_up,
-                });
+                    // 创建新接口 - 修复状态检测逻辑
+                    // UP状态：包含"UP"且不是纯LOOPBACK（LOOPBACK接口如果有UP也算UP）
+                    let is_up = flags_part.contains("UP");
+
+                    current_interface = Some(NetworkInterface {
+                        name: interface_name.to_string(),
+                        addresses: Vec::new(),
+                        is_up,
+                    });
+
+                    debug!("🔍 解析接口: {} (UP: {}, flags: {})", interface_name, is_up, flags_part.trim());
+                }
             }
         }
 

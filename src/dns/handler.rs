@@ -162,7 +162,7 @@ impl DnsRequestHandler {
         // 验证响应（如果启用）
         if self.config.routing.expected_ip_check {
             if let Err(e) = self.validate_response(&domain, &response, &category).await {
-                warn!("IP验证失败: {}, 使用备用DNS", e);
+                warn!("🚨 域名 {} (分类: {:?}) IP验证失败: {}, 使用备用DNS", domain, category, e);
                 // 可以在这里实现备用DNS查询逻辑
             }
         }

@@ -103,14 +103,24 @@ impl GeoSiteDatabase {
     /// 分类域名
     pub fn classify_domain(&self, domain: &str) -> Result<Option<DomainCategory>> {
         let domain = domain.trim_end_matches('.').to_lowercase();
-        
-        // 直接查找
+
+        // 1. 直接精确匹配
         if let Some(location) = self.domain_map.get(&domain) {
             return Ok(Some(self.location_to_category(location)));
         }
 
-        // 查找父域名
+        // 2. 查找父域名（子域名匹配）
         if let Some(category) = self.find_parent_domain(&domain) {
+            return Ok(Some(category));
+        }
+
+        // 3. 通配符匹配（支持*.cn等规则）
+        if let Some(category) = self.find_wildcard_match(&domain) {
+            return Ok(Some(category));
+        }
+
+        // 4. 后缀匹配（基于TLD）
+        if let Some(category) = self.find_tld_match(&domain) {
             return Ok(Some(category));
         }
 
@@ -120,12 +130,48 @@ impl GeoSiteDatabase {
     /// 查找父域名
     fn find_parent_domain(&self, domain: &str) -> Option<DomainCategory> {
         let parts: Vec<&str> = domain.split('.').collect();
-        
+
         // 从最具体的域名开始，逐级向上查找
         for i in 0..parts.len() {
             let parent_domain = parts[i..].join(".");
             if let Some(location) = self.domain_map.get(&parent_domain) {
                 return Some(self.location_to_category(location));
+            }
+        }
+
+        None
+    }
+
+    /// 通配符匹配（支持*.cn等规则）
+    fn find_wildcard_match(&self, domain: &str) -> Option<DomainCategory> {
+        for (pattern, location) in &self.domain_map {
+            if pattern.starts_with("*.") {
+                let suffix = &pattern[2..]; // 去掉 "*."
+                if domain.ends_with(suffix) {
+                    // 确保是完整的域名后缀匹配，而不是部分匹配
+                    if domain == suffix || domain.ends_with(&format!(".{}", suffix)) {
+                        return Some(self.location_to_category(location));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// TLD匹配（基于顶级域名）
+    fn find_tld_match(&self, domain: &str) -> Option<DomainCategory> {
+        // 提取顶级域名
+        if let Some(last_dot) = domain.rfind('.') {
+            let tld = &domain[last_dot + 1..];
+
+            // 检查是否是中国的TLD
+            let china_tlds = vec![
+                "cn", "中国", "公司", "网络", "政务", "公益", "网址", "商标",
+                "信息", "手机", "我爱你", "中文网", "世界", "网店", "企业"
+            ];
+
+            if china_tlds.contains(&tld) {
+                return Some(DomainCategory::Direct);
             }
         }
 

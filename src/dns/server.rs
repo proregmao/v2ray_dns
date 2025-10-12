@@ -132,20 +132,23 @@ impl SmartDnsServer {
             self.setup_dns_takeover().await?;
         }
 
-        // 智能解析绑定地址，参考AdGuardHome的做法
+        // 智能绑定地址处理
+        let bind_addr = if self.bind_address == "0.0.0.0" {
+            // 如果配置为0.0.0.0，直接绑定到0.0.0.0让系统监听所有接口
+            format!("0.0.0.0:{}", actual_port)
+        } else {
+            // 如果配置为具体IP，绑定到该IP
+            format!("{}:{}", self.bind_address, actual_port)
+        };
+
+        let socket = UdpSocket::bind(&bind_addr).await
+            .context(format!("绑定UDP套接字失败: {}", bind_addr))?;
+
+        // 解析绑定地址用于显示信息
         let bind_addresses = resolve_bind_addresses(&self.bind_address, actual_port)
             .context("解析绑定地址失败")?;
 
-        if bind_addresses.is_empty() {
-            return Err(anyhow::anyhow!("没有可用的绑定地址"));
-        }
-
-        // 使用第一个地址作为主要监听地址
-        let primary_addr = bind_addresses[0];
-        let socket = UdpSocket::bind(primary_addr).await
-            .context(format!("绑定UDP套接字失败: {}", primary_addr))?;
-
-        info!("✅ DNS服务器启动成功，主要监听地址: {}", primary_addr);
+        info!("✅ DNS服务器启动成功，监听地址: {}", bind_addr);
 
         // 记录所有可用的绑定地址
         if bind_addresses.len() > 1 {

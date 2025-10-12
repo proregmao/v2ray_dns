@@ -1,0 +1,36 @@
+# 测试配置：只监听本地回环
+server:
+  listen: "127.0.0.1"
+  preferred_ports: [53, 5353, 8053, 9053, 1053, 2053, 10053]
+  protocols:
+    udp:
+      enabled: true
+    tcp:
+      enabled: false
+  enable_iptables_redirect: true
+  enable_dns_takeover: false
+  worker_threads: null
+  request_timeout: 10
+  max_concurrent_queries: 1000
+
+upstream:
+  direct_dns:
+    - "223.5.5.5:53"
+    - "223.6.6.6:53"
+  remote_dns:
+    - "1.1.1.1:53"
+    - "8.8.8.8:53"
+  timeout: 5
+  retry_count: 2
+
+logging:
+  level: "info"
+  file_enabled: false
+  file_path: null
+  max_file_size: 10485760
+  max_files: 5
+  json_format: false
+  show_target: false
+  show_thread: false
+  show_location: false
+  enable_color: true

@@ -50,7 +50,7 @@ impl DomainClassifier {
             keyword_rules: Vec::new(),
             regex_rules: Vec::new(),
             geosite_db: None,
-            default_category: DomainCategory::Proxy, // 默认使用代理
+            default_category: DomainCategory::Direct, // 默认直连（更保守的策略）
             rules_count: 0,
         })
     }
@@ -80,70 +80,115 @@ impl DomainClassifier {
     fn load_domestic_rules(&mut self) -> Result<()> {
         debug!("加载国内域名规则");
 
-        // 精确域名匹配
+        // 精确域名匹配（大幅扩展）
         let domestic_domains = vec![
-            "baidu.com",
-            "hao123.com",
-            "www.hao123.com",
-            "qq.com",
-            "taobao.com",
-            "tmall.com",
-            "jd.com",
-            "weibo.com",
-            "sina.com.cn",
-            "163.com",
-            "126.com",
-            "sohu.com",
-            "youku.com",
-            "iqiyi.com",
-            "bilibili.com",
-            "zhihu.com",
-            "douban.com",
-            "alipay.com",
-            "wechat.com",
-            "tencent.com",
-            "alibaba.com",
+            // 搜索引擎
+            "baidu.com", "hao123.com", "www.hao123.com", "so.com", "sogou.com", "soso.com",
+            // 社交媒体
+            "qq.com", "weibo.com", "sina.com.cn", "wechat.com", "tencent.com",
+            // 电商平台
+            "taobao.com", "tmall.com", "jd.com", "alibaba.com", "alipay.com", "1688.com",
+            "suning.com", "gome.com.cn", "dangdang.com", "vip.com", "yhd.com",
+            // 邮箱服务
+            "163.com", "126.com", "qq.com", "sina.com", "sohu.com", "139.com", "189.cn",
+            // 视频网站
+            "youku.com", "iqiyi.com", "bilibili.com", "tudou.com", "56.com", "acfun.cn",
+            "le.com", "pptv.com", "mgtv.com", "cntv.cn", "tv.sohu.com",
+            // 新闻门户
+            "sina.com.cn", "sohu.com", "163.com", "qq.com", "people.com.cn", "xinhuanet.com",
+            "chinanews.com", "china.com", "cctv.com", "cnr.cn", "gmw.cn",
+            // 知识社区
+            "zhihu.com", "douban.com", "tieba.baidu.com", "zhidao.baidu.com", "guokr.com",
+            // 工具网站
+            "12306.cn", "ctrip.com", "qunar.com", "dianping.com", "meituan.com",
+            "ele.me", "gaode.com", "amap.com", "weather.com.cn",
+            // 游戏平台
+            "4399.com", "7k7k.com", "17173.com", "duowan.com", "178.com", "nga.cn",
+            // 金融服务
+            "alipay.com", "icbc.com.cn", "ccb.com", "boc.cn", "abchina.com", "psbc.com",
+            "cmbchina.com", "bankcomm.com", "cib.com.cn", "cmbc.com.cn",
+            // 教育网站
+            "edu.cn", "pku.edu.cn", "tsinghua.edu.cn", "fudan.edu.cn", "sjtu.edu.cn",
+            "zju.edu.cn", "nju.edu.cn", "ustc.edu.cn", "hit.edu.cn", "bnu.edu.cn",
+            // 政府网站
+            "gov.cn", "beijing.gov.cn", "shanghai.gov.cn", "guangzhou.gov.cn",
+            // 科技公司
+            "huawei.com", "xiaomi.com", "oppo.com", "vivo.com", "meizu.com", "oneplus.com",
+            "dji.com", "bytedance.com", "toutiao.com", "douyin.com",
+            // 云服务
+            "aliyun.com", "qcloud.com", "baidubce.com", "ucloud.cn", "qiniu.com",
         ];
 
         for domain in domestic_domains {
             self.exact_domains.insert(domain.to_string(), DomainCategory::Direct);
         }
 
-        // 域名后缀规则
+        // 域名后缀规则（大幅扩展）
         let domestic_suffixes = vec![
+            // 中国顶级域名
             ".cn",
-            ".com.cn", 
+            ".com.cn",
             ".net.cn",
             ".org.cn",
             ".gov.cn",
             ".edu.cn",
+            ".mil.cn",
+            ".ac.cn",
+            ".ah.cn",
+            ".bj.cn",
+            ".cq.cn",
+            ".fj.cn",
+            ".gd.cn",
+            ".gs.cn",
+            ".gz.cn",
+            ".gx.cn",
+            ".ha.cn",
+            ".hb.cn",
+            ".he.cn",
+            ".hi.cn",
+            ".hk.cn",
+            ".hl.cn",
+            ".hn.cn",
+            ".jl.cn",
+            ".js.cn",
+            ".jx.cn",
+            ".ln.cn",
+            ".mo.cn",
+            ".nm.cn",
+            ".nx.cn",
+            ".qh.cn",
+            ".sc.cn",
+            ".sd.cn",
+            ".sh.cn",
+            ".sn.cn",
+            ".sx.cn",
+            ".tj.cn",
+            ".tw.cn",
+            ".xj.cn",
+            ".xz.cn",
+            ".yn.cn",
+            ".zj.cn",
         ];
 
         for suffix in domestic_suffixes {
             self.suffix_rules.insert(suffix.to_string(), DomainCategory::Direct);
         }
 
-        // 关键词规则
+        // 关键词规则（大幅扩展）
         let domestic_keywords = vec![
-            "baidu",
-            "hao123",
-            "tencent",
-            "alibaba",
-            "taobao",
-            "tmall",
-            "alipay",
-            "wechat",
-            "weixin",
-            "qq",
-            "sina",
-            "sohu",
-            "163",
-            "126",
-            "youku",
-            "iqiyi",
-            "bilibili",
-            "zhihu",
-            "douban",
+            // 主要公司品牌
+            "baidu", "hao123", "tencent", "alibaba", "taobao", "tmall", "alipay",
+            "wechat", "weixin", "qq", "sina", "sohu", "163", "126", "139",
+            "youku", "iqiyi", "bilibili", "zhihu", "douban", "meituan", "dianping",
+            "ctrip", "qunar", "jd", "suning", "gome", "dangdang", "vip",
+            // 中文关键词（拼音）
+            "zhongguo", "china", "beijing", "shanghai", "guangzhou", "shenzhen",
+            "hangzhou", "nanjing", "wuhan", "chengdu", "xian", "tianjin",
+            // 行业关键词
+            "bank", "gov", "edu", "mil", "org", "net", "com",
+            // 特殊标识
+            "cn", "chinese", "中国", "中文", "华为", "小米", "oppo", "vivo",
+            "字节", "抖音", "头条", "快手", "美团", "滴滴", "京东", "淘宝",
         ];
 
         for keyword in domestic_keywords {
@@ -217,12 +262,101 @@ impl DomainClassifier {
     /// 加载GeoSite数据库
     fn load_geosite_database(&mut self) -> Result<()> {
         debug!("尝试加载GeoSite数据库");
-        
-        // 这里可以实现GeoSite数据库的加载
-        // 由于GeoSite数据库比较大，这里先跳过实现
-        warn!("GeoSite数据库加载功能暂未实现");
-        
+
+        // 尝试加载内置的简化版GeoSite数据库
+        match self.load_builtin_geosite_database() {
+            Ok(db) => {
+                self.geosite_db = Some(db);
+                info!("✅ 内置GeoSite数据库加载成功");
+            }
+            Err(e) => {
+                warn!("内置GeoSite数据库加载失败: {}", e);
+                // 继续使用默认规则
+            }
+        }
+
         Ok(())
+    }
+
+    /// 加载内置的简化版GeoSite数据库
+    fn load_builtin_geosite_database(&self) -> Result<GeoSiteDatabase> {
+        let mut db = GeoSiteDatabase::new();
+
+        // 基于v2rayNG的geosite:cn规则，添加大量中国域名
+        let china_domains = vec![
+            // 主要搜索引擎和门户
+            "baidu.com", "so.com", "sogou.com", "soso.com", "hao123.com",
+            "sina.com.cn", "sohu.com", "163.com", "qq.com", "people.com.cn",
+            "xinhuanet.com", "chinanews.com", "china.com", "cctv.com", "cnr.cn",
+
+            // 电商平台
+            "taobao.com", "tmall.com", "jd.com", "alibaba.com", "1688.com",
+            "suning.com", "gome.com.cn", "dangdang.com", "vip.com", "yhd.com",
+            "pinduoduo.com", "meituan.com", "dianping.com", "ele.me",
+
+            // 社交媒体和通讯
+            "wechat.com", "weixin.qq.com", "tencent.com", "weibo.com",
+            "douyin.com", "toutiao.com", "kuaishou.com",
+
+            // 视频和娱乐
+            "youku.com", "iqiyi.com", "bilibili.com", "tudou.com", "56.com",
+            "acfun.cn", "le.com", "pptv.com", "mgtv.com", "tv.sohu.com",
+
+            // 邮箱服务
+            "126.com", "139.com", "189.cn", "21cn.com", "tom.com",
+
+            // 知识和社区
+            "zhihu.com", "douban.com", "tieba.baidu.com", "zhidao.baidu.com",
+            "guokr.com", "csdn.net", "cnblogs.com", "oschina.net",
+
+            // 工具和服务
+            "12306.cn", "ctrip.com", "qunar.com", "gaode.com", "amap.com",
+            "weather.com.cn", "ip138.com", "chinaz.com", "admin5.com",
+
+            // 游戏平台
+            "4399.com", "7k7k.com", "17173.com", "duowan.com", "178.com",
+            "nga.cn", "tgbus.com", "gamersky.com",
+
+            // 金融服务
+            "alipay.com", "icbc.com.cn", "ccb.com", "boc.cn", "abchina.com",
+            "psbc.com", "cmbchina.com", "bankcomm.com", "cib.com.cn",
+
+            // 科技公司
+            "huawei.com", "xiaomi.com", "oppo.com", "vivo.com", "meizu.com",
+            "oneplus.com", "dji.com", "bytedance.com", "lenovo.com.cn",
+
+            // 云服务和开发
+            "aliyun.com", "qcloud.com", "baidubce.com", "ucloud.cn",
+            "qiniu.com", "upyun.com", "gitee.com",
+
+            // 新闻和媒体
+            "gmw.cn", "chinadaily.com.cn", "ce.cn", "youth.cn", "cyol.com",
+            "thepaper.cn", "caixin.com", "ftchinese.com",
+        ];
+
+        // 添加中国域名
+        for domain in china_domains {
+            db.add_domain(domain.to_string(), crate::classifier::geosite::GeoLocation::China);
+        }
+
+        // 添加中国顶级域名后缀的通用规则
+        let china_tlds = vec![
+            "cn", "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn",
+            "mil.cn", "ac.cn", "ah.cn", "bj.cn", "cq.cn", "fj.cn",
+            "gd.cn", "gs.cn", "gz.cn", "gx.cn", "ha.cn", "hb.cn",
+            "he.cn", "hi.cn", "hk.cn", "hl.cn", "hn.cn", "jl.cn",
+            "js.cn", "jx.cn", "ln.cn", "mo.cn", "nm.cn", "nx.cn",
+            "qh.cn", "sc.cn", "sd.cn", "sh.cn", "sn.cn", "sx.cn",
+            "tj.cn", "tw.cn", "xj.cn", "xz.cn", "yn.cn", "zj.cn",
+        ];
+
+        // 为每个TLD添加通配符规则（简化实现）
+        for tld in china_tlds {
+            db.add_domain(format!("*.{}", tld), crate::classifier::geosite::GeoLocation::China);
+        }
+
+        info!("✅ 内置GeoSite数据库构建完成，包含 {} 个域名规则", db.get_domain_count());
+        Ok(db)
     }
 
     /// 分类域名
