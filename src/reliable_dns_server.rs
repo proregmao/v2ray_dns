@@ -9,6 +9,8 @@ use trust_dns_proto::serialize::binary::{BinDecodable, BinEncodable};
 use rand::Rng;
 use tracing::{info, warn, error, debug};
 use anyhow::{Result, Context};
+use std::time::{Duration, Instant};
+use tokio::time::timeout;
 
 use smart_dns_server::classifier::domain_classifier::{DomainClassifier, DomainCategory};
 use smart_dns_server::system::port_manager::PortManager;
@@ -45,34 +47,111 @@ impl ReliableDnsServer {
         })
     }
 
+    /// 测试IP地址的延迟
+    async fn test_ip_latency(&self, ip: IpAddr) -> Option<Duration> {
+        let addr = match ip {
+            IpAddr::V4(ipv4) => SocketAddr::new(IpAddr::V4(ipv4), 80),
+            IpAddr::V6(ipv6) => SocketAddr::new(IpAddr::V6(ipv6), 80),
+        };
+
+        let start = Instant::now();
+
+        // 尝试TCP连接测试延迟
+        match timeout(Duration::from_millis(1000), tokio::net::TcpStream::connect(addr)).await {
+            Ok(Ok(_)) => {
+                let latency = start.elapsed();
+                debug!("🏃 IP {} 延迟: {:?}", ip, latency);
+                Some(latency)
+            }
+            _ => {
+                debug!("❌ IP {} 连接超时", ip);
+                None
+            }
+        }
+    }
+
+    /// 对IP地址按延迟排序
+    async fn sort_ips_by_latency(&self, ips: Vec<IpAddr>) -> Vec<IpAddr> {
+        if ips.len() <= 1 {
+            return ips;
+        }
+
+        let mut ip_latencies = Vec::new();
+
+        // 并发测试所有IP的延迟
+        let mut tasks = Vec::new();
+        for ip in ips.iter() {
+            let ip_copy = *ip;
+            let task = self.test_ip_latency(ip_copy);
+            tasks.push((ip_copy, task));
+        }
+
+        // 收集延迟结果
+        for (ip, task) in tasks {
+            if let Some(latency) = task.await {
+                ip_latencies.push((ip, latency));
+            } else {
+                // 无法连接的IP放到最后，给一个很大的延迟值
+                ip_latencies.push((ip, Duration::from_secs(999)));
+            }
+        }
+
+        // 按延迟排序
+        ip_latencies.sort_by_key(|(_, latency)| *latency);
+
+        let sorted_ips: Vec<IpAddr> = ip_latencies.into_iter().map(|(ip, latency)| {
+            info!("🚀 IP排序: {} (延迟: {:?})", ip, latency);
+            ip
+        }).collect();
+
+        sorted_ips
+    }
+
     /// 启动DNS服务器
     pub async fn start(&mut self) -> Result<()> {
+        // 严格按照配置文件绑定，不做智能修改
         let addr = format!("{}:{}", self.config.server.listen, self.port);
         let socket = UdpSocket::bind(&addr).await
             .context(format!("绑定地址失败: {}", addr))?;
-        
-        info!("✅ DNS服务器监听在: {}", addr);
+
+        // 获取实际绑定的地址
+        let local_addr = socket.local_addr()?;
+        info!("✅ DNS服务器监听在: {} (实际地址: {})", addr, local_addr);
+
+        // 如果绑定到0.0.0.0，提供额外的连接性信息
+        if self.config.server.listen == "0.0.0.0" {
+            info!("🌐 服务器绑定到0.0.0.0，支持所有网络接口访问");
+            info!("📍 本地访问: 127.0.0.1:{}", self.port);
+            info!("📍 外部访问: <本机IP>:{}", self.port);
+        }
+
         info!("📋 测试命令:");
         info!("   dig @127.0.0.1 -p {} baidu.com", self.port);
-        info!("   dig @127.0.0.1 -p {} google.com", self.port);
-        info!("   dig @127.0.0.1 -p {} github.com", self.port);
-        info!("   dig @127.0.0.1 -p {} qq.com", self.port);
-        info!("   dig @127.0.0.1 -p {} chatgpt.com", self.port);
+        info!("   dig @{} -p {} baidu.com", self.config.server.listen, self.port);
         info!("");
 
         self.socket = Some(socket);
         self.handle_requests().await
     }
 
+
+
     /// 处理DNS请求的主循环
     async fn handle_requests(&mut self) -> Result<()> {
         let socket = self.socket.as_ref().unwrap();
         let mut buf = [0; 512];
 
+        info!("🎯 开始监听DNS请求...");
+
         loop {
             match socket.recv_from(&mut buf).await {
                 Ok((len, src)) => {
                     info!("📨 收到来自 {} 的DNS查询 ({} bytes)", src, len);
+
+                    // 特别标记来自127.0.0.1的请求
+                    if src.ip().to_string() == "127.0.0.1" {
+                        info!("🏠 本地回环请求检测到！");
+                    }
 
                     // 解析DNS查询
                     match Message::from_bytes(&buf[..len]) {
@@ -89,7 +168,7 @@ impl ReliableDnsServer {
                                 info!("   分流决策: {}", upstream_dns.description);
 
                                 // 查询上游DNS
-                                match Self::query_upstream_dns(&domain, query_type, &upstream_dns.server).await {
+                                match self.query_upstream_dns(&domain, query_type, &upstream_dns.server).await {
                                     Ok(ips) => {
                                         // 创建响应
                                         let dns_response = Self::create_dns_response(&query, ips);
@@ -181,7 +260,7 @@ impl ReliableDnsServer {
     }
 
     /// 查询上游DNS（完全基于examples的实现）
-    async fn query_upstream_dns(domain: &str, query_type: RecordType, upstream: &str) -> Result<Vec<IpAddr>> {
+    async fn query_upstream_dns(&self, domain: &str, query_type: RecordType, upstream: &str) -> Result<Vec<IpAddr>> {
         use std::str::FromStr;
         use trust_dns_proto::rr::Name;
         use trust_dns_proto::op::Query;
@@ -237,7 +316,12 @@ impl ReliableDnsServer {
             return Err(anyhow::anyhow!("未获取到有效IP地址"));
         }
 
-        Ok(ips)
+        // 对IP地址按延迟排序，返回最快的IP
+        info!("🔄 正在测试 {} 个IP地址的延迟...", ips.len());
+        let sorted_ips = self.sort_ips_by_latency(ips).await;
+        info!("✅ IP延迟排序完成，最快IP: {}", sorted_ips.first().unwrap());
+
+        Ok(sorted_ips)
     }
 
     /// 创建DNS响应（完全基于examples的实现）

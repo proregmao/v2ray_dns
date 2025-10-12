@@ -1,0 +1,203 @@
+# 智能DNS服务器网络配置示例
+# 基于AdGuardHome的网络处理改进
+
+# 服务器配置
+server:
+  # 监听地址配置
+  # 支持以下格式：
+  # - "127.0.0.1" - 仅本地访问
+  # - "0.0.0.0"   - 绑定所有接口（推荐，参考AdGuardHome）
+  # - "192.168.1.100" - 绑定特定IP
+  listen: "0.0.0.0"
+  
+  # 监听端口
+  port: 53
+  
+  # 工作线程数（可选）
+  worker_threads: 4
+  
+  # 请求超时时间
+  request_timeout: "5s"
+  
+  # 启用iptables重定向
+  enable_iptables_redirect: true
+  
+  # 启用DNS接管
+  enable_dns_takeover: true
+  
+  # systemd-resolved处理策略
+  # - "configure" - 配置systemd-resolved（推荐，参考AdGuardHome）
+  # - "disable"   - 完全禁用systemd-resolved
+  # - "ignore"    - 忽略systemd-resolved冲突
+  systemd_resolved_strategy: "configure"
+
+# 网络接口配置
+network:
+  # 接口过滤规则
+  interface_filter:
+    # 排除的接口名称模式
+    exclude_patterns:
+      - "lo"      # 排除回环接口
+      - "docker*" # 排除Docker接口
+      - "veth*"   # 排除虚拟以太网接口
+    
+    # 排除link-local地址（参考AdGuardHome）
+    exclude_link_local: true
+    
+    # 只包含UP状态的接口
+    only_up_interfaces: true
+  
+  # 地址绑定策略
+  bind_strategy:
+    # 当绑定到0.0.0.0时的行为
+    # - "all_interfaces" - 包含所有接口地址（参考AdGuardHome）
+    # - "primary_only"   - 仅使用主要接口
+    unspecified_behavior: "all_interfaces"
+    
+    # IPv6支持
+    enable_ipv6: true
+    
+    # 地址优先级
+    # - "ipv4_first" - IPv4优先
+    # - "ipv6_first" - IPv6优先
+    # - "dual_stack" - 双栈支持
+    ip_preference: "ipv4_first"
+
+# DNS配置
+dns:
+  # 上游DNS服务器
+  upstream:
+    # 主要上游服务器
+    primary:
+      - "223.5.5.5"
+      - "119.29.29.29"
+    
+    # 备用上游服务器
+    fallback:
+      - "8.8.8.8"
+      - "1.1.1.1"
+    
+    # 加密DNS支持（未来版本）
+    encrypted:
+      # DNS over HTTPS
+      doh:
+        - "https://dns.alidns.com/dns-query"
+        - "https://cloudflare-dns.com/dns-query"
+      
+      # DNS over TLS
+      dot:
+        - "dns.alidns.com"
+        - "1dot1dot1dot1.cloudflare-dns.com"
+
+# 系统集成配置
+system:
+  # 自动问题解决
+  auto_fix:
+    # 端口冲突处理
+    port_conflicts: true
+    
+    # DNS污染检测
+    dns_pollution_check: true
+    
+    # 系统DNS优化
+    system_dns_optimization: true
+  
+  # systemd-resolved集成
+  systemd_resolved:
+    # 配置文件路径
+    config_path: "/etc/systemd/resolved.conf.d/smart-dns.conf"
+    
+    # 配置内容模板
+    config_template: |
+      [Resolve]
+      DNS=127.0.0.1
+      DNSStubListener=no
+    
+    # 重启策略
+    # - "reload-or-restart" - 重新加载或重启（推荐）
+    # - "restart"           - 强制重启
+    # - "stop"              - 停止服务
+    restart_strategy: "reload-or-restart"
+  
+  # resolv.conf管理
+  resolv_conf:
+    # 备份原文件
+    backup_original: true
+    
+    # 备份文件路径
+    backup_path: "/etc/resolv.conf.smart-dns-backup"
+    
+    # 设置为不可变（防止被覆盖）
+    make_immutable: true
+
+# 监控和日志
+monitoring:
+  # 网络接口监控
+  interface_monitoring:
+    # 启用接口状态监控
+    enabled: true
+    
+    # 监控间隔
+    check_interval: "30s"
+    
+    # 接口变化时的处理
+    on_interface_change: "log_and_continue"
+  
+  # 地址绑定监控
+  bind_monitoring:
+    # 监控绑定状态
+    enabled: true
+    
+    # 检查间隔
+    check_interval: "60s"
+
+# 日志配置
+logging:
+  # 日志级别
+  level: "info"
+  
+  # 网络相关日志
+  network_logs:
+    # 显示接口信息
+    show_interface_info: true
+    
+    # 显示地址解析过程
+    show_address_resolution: true
+    
+    # 显示绑定详情
+    show_bind_details: true
+
+# 示例使用场景配置
+
+# 场景1: 家庭路由器部署
+home_router:
+  server:
+    listen: "0.0.0.0"  # 绑定所有接口
+    port: 53
+  network:
+    bind_strategy:
+      unspecified_behavior: "all_interfaces"
+  system:
+    systemd_resolved:
+      restart_strategy: "configure"
+
+# 场景2: 服务器部署
+server_deployment:
+  server:
+    listen: "0.0.0.0"
+    port: 53
+  network:
+    interface_filter:
+      exclude_patterns: ["docker*", "veth*", "br-*"]
+  system:
+    auto_fix:
+      port_conflicts: true
+
+# 场景3: 开发测试
+development:
+  server:
+    listen: "127.0.0.1"  # 仅本地访问
+    port: 9053
+  system:
+    systemd_resolved:
+      restart_strategy: "ignore"

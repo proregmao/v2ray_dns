@@ -1,9 +1,11 @@
 //! 网络工具函数
-//! 
+//!
 //! 网络相关的实用工具
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use anyhow::{Result, Context};
+use tracing::{debug, warn, info};
+use std::collections::HashMap;
 
 /// 解析套接字地址
 pub fn parse_socket_addr(addr_str: &str) -> Result<SocketAddr> {
@@ -58,6 +60,169 @@ pub fn is_valid_port(port: u16) -> bool {
 /// 检查是否为特权端口
 pub fn is_privileged_port(port: u16) -> bool {
     port < 1024
+}
+
+/// 网络接口信息
+#[derive(Debug, Clone)]
+pub struct NetworkInterface {
+    /// 接口名称
+    pub name: String,
+    /// IP地址列表
+    pub addresses: Vec<IpAddr>,
+    /// 是否启用
+    pub is_up: bool,
+}
+
+/// 获取所有有效的网络接口
+/// 参考AdGuardHome的GetValidNetInterfacesForWeb实现
+pub fn get_valid_network_interfaces() -> Result<Vec<NetworkInterface>> {
+    use std::process::Command;
+
+    debug!("🔍 获取网络接口信息...");
+
+    let mut interfaces = Vec::new();
+
+    // 使用ip命令获取接口信息
+    let output = Command::new("ip")
+        .args(&["addr", "show"])
+        .output()
+        .context("执行ip命令失败")?;
+
+    if !output.status.success() {
+        return Err(anyhow::anyhow!("ip命令执行失败: {}",
+            String::from_utf8_lossy(&output.stderr)));
+    }
+
+    let output_str = String::from_utf8_lossy(&output.stdout);
+    let mut current_interface: Option<NetworkInterface> = None;
+
+    for line in output_str.lines() {
+        let line = line.trim();
+
+        // 解析接口行 (例如: "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP>")
+        if let Some(colon_pos) = line.find(':') {
+            if let Some(second_colon) = line[colon_pos + 1..].find(':') {
+                let interface_part = &line[colon_pos + 1..colon_pos + 1 + second_colon];
+                let interface_name = interface_part.trim();
+                let flags_part = &line[colon_pos + 1 + second_colon + 1..];
+
+                // 保存之前的接口
+                if let Some(iface) = current_interface.take() {
+                    if !iface.addresses.is_empty() {
+                        interfaces.push(iface);
+                    }
+                }
+
+                // 创建新接口
+                let is_up = flags_part.contains("UP") && !flags_part.contains("LOOPBACK");
+                current_interface = Some(NetworkInterface {
+                    name: interface_name.to_string(),
+                    addresses: Vec::new(),
+                    is_up,
+                });
+            }
+        }
+
+        // 解析IP地址行 (例如: "inet 192.168.1.100/24")
+        if line.starts_with("inet ") || line.starts_with("inet6 ") {
+            if let Some(ref mut iface) = current_interface {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() >= 2 {
+                    let addr_with_prefix = parts[1];
+                    if let Some(slash_pos) = addr_with_prefix.find('/') {
+                        let addr_str = &addr_with_prefix[..slash_pos];
+                        if let Ok(ip) = addr_str.parse::<IpAddr>() {
+                            // 过滤掉link-local地址，参考AdGuardHome的做法
+                            if !is_link_local_addr(ip) {
+                                iface.addresses.push(ip);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 保存最后一个接口
+    if let Some(iface) = current_interface {
+        if !iface.addresses.is_empty() {
+            interfaces.push(iface);
+        }
+    }
+
+    debug!("✅ 找到 {} 个有效网络接口", interfaces.len());
+    for iface in &interfaces {
+        debug!("  接口: {} (UP: {}, 地址: {:?})", iface.name, iface.is_up, iface.addresses);
+    }
+
+    Ok(interfaces)
+}
+
+/// 检查IP地址是否为link-local地址
+/// 参考AdGuardHome的isLinkLocalV4实现
+fn is_link_local_addr(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ipv4) => {
+            // IPv4 link-local: 169.254.0.0/16
+            ipv4.octets()[0] == 169 && ipv4.octets()[1] == 254
+        },
+        IpAddr::V6(ipv6) => {
+            // IPv6 link-local: fe80::/10
+            ipv6.segments()[0] & 0xffc0 == 0xfe80
+        }
+    }
+}
+
+/// 收集所有接口地址
+/// 参考AdGuardHome的CollectAllIfacesAddrs实现
+pub fn collect_all_interface_addresses() -> Result<Vec<IpAddr>> {
+    let interfaces = get_valid_network_interfaces()?;
+    let mut addresses = Vec::new();
+
+    for iface in interfaces {
+        if iface.is_up {
+            addresses.extend(iface.addresses);
+        }
+    }
+
+    debug!("✅ 收集到 {} 个接口地址", addresses.len());
+    Ok(addresses)
+}
+
+/// 智能处理绑定地址
+/// 参考AdGuardHome的appendDNSAddrsWithIfaces实现
+pub fn resolve_bind_addresses(bind_addr: &str, port: u16) -> Result<Vec<SocketAddr>> {
+    let mut addresses = Vec::new();
+
+    // 解析绑定地址
+    let ip: IpAddr = bind_addr.parse()
+        .context(format!("解析绑定地址失败: {}", bind_addr))?;
+
+    if ip.is_unspecified() {
+        // 如果是0.0.0.0或::，获取所有接口地址
+        info!("🔍 检测到unspecified地址 {}，获取所有网络接口地址", bind_addr);
+
+        let interface_addrs = collect_all_interface_addresses()?;
+        for addr in interface_addrs {
+            addresses.push(SocketAddr::new(addr, port));
+        }
+
+        // 如果没有找到接口地址，使用localhost作为fallback
+        if addresses.is_empty() {
+            warn!("⚠️ 未找到有效网络接口，使用localhost作为fallback");
+            addresses.push(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port));
+        }
+    } else {
+        // 使用指定的地址
+        addresses.push(SocketAddr::new(ip, port));
+    }
+
+    info!("✅ 解析绑定地址完成，共 {} 个地址", addresses.len());
+    for addr in &addresses {
+        debug!("  绑定地址: {}", addr);
+    }
+
+    Ok(addresses)
 }
 
 #[cfg(test)]

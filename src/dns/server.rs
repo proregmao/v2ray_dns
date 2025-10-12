@@ -13,6 +13,7 @@ use anyhow::{Result, Context};
 use crate::config::SmartDnsConfig;
 use crate::dns::handler::DnsRequestHandler;
 use crate::system::{PortManager, IptablesManager, LinuxDnsManager, SignalHandler};
+use crate::utils::network::{resolve_bind_addresses, get_valid_network_interfaces};
 
 /// 智能DNS服务器
 #[derive(Debug)]
@@ -102,6 +103,9 @@ impl SmartDnsServer {
     pub async fn run(&mut self) -> Result<()> {
         info!("🎯 启动智能DNS服务器");
 
+        // 显示网络接口信息
+        self.display_network_info().await?;
+
         // 检查是否已在运行
         {
             let mut running = self.running.write().await;
@@ -128,12 +132,28 @@ impl SmartDnsServer {
             self.setup_dns_takeover().await?;
         }
 
-        // 创建UDP套接字
-        let addr = format!("{}:{}", self.bind_address, actual_port);
-        let socket = UdpSocket::bind(&addr).await
-            .context(format!("绑定UDP套接字失败: {}", addr))?;
+        // 智能解析绑定地址，参考AdGuardHome的做法
+        let bind_addresses = resolve_bind_addresses(&self.bind_address, actual_port)
+            .context("解析绑定地址失败")?;
 
-        info!("✅ DNS服务器启动成功，监听地址: {}", addr);
+        if bind_addresses.is_empty() {
+            return Err(anyhow::anyhow!("没有可用的绑定地址"));
+        }
+
+        // 使用第一个地址作为主要监听地址
+        let primary_addr = bind_addresses[0];
+        let socket = UdpSocket::bind(primary_addr).await
+            .context(format!("绑定UDP套接字失败: {}", primary_addr))?;
+
+        info!("✅ DNS服务器启动成功，主要监听地址: {}", primary_addr);
+
+        // 记录所有可用的绑定地址
+        if bind_addresses.len() > 1 {
+            info!("📋 所有可用绑定地址:");
+            for addr in &bind_addresses {
+                info!("  - {}", addr);
+            }
+        }
 
         // 运行服务器主循环
         self.run_server_loop(socket).await?;
@@ -294,6 +314,57 @@ impl SmartDnsServer {
     pub async fn stop(&self) -> Result<()> {
         info!("🛑 停止DNS服务器");
         self.signal_handler.trigger_shutdown().await?;
+        Ok(())
+    }
+
+    /// 显示网络接口信息
+    /// 参考AdGuardHome的网络接口显示逻辑
+    async fn display_network_info(&self) -> Result<()> {
+        info!("🌐 网络接口信息:");
+
+        match get_valid_network_interfaces() {
+            Ok(interfaces) => {
+                if interfaces.is_empty() {
+                    warn!("⚠️ 未找到有效的网络接口");
+                } else {
+                    for iface in &interfaces {
+                        let status = if iface.is_up { "UP" } else { "DOWN" };
+                        info!("  📡 接口: {} ({})", iface.name, status);
+
+                        for addr in &iface.addresses {
+                            let addr_type = match addr {
+                                std::net::IpAddr::V4(ipv4) => {
+                                    if ipv4.is_loopback() {
+                                        "本地回环"
+                                    } else if ipv4.is_private() {
+                                        "私有地址"
+                                    } else {
+                                        "公网地址"
+                                    }
+                                },
+                                std::net::IpAddr::V6(_) => "IPv6地址",
+                            };
+                            info!("    🔗 地址: {} ({})", addr, addr_type);
+                        }
+                    }
+
+                    // 显示绑定地址解析结果
+                    info!("🎯 DNS绑定配置:");
+                    info!("  配置地址: {}", self.bind_address);
+
+                    if let Ok(resolved_addrs) = resolve_bind_addresses(&self.bind_address, self.port) {
+                        info!("  解析结果: {} 个地址", resolved_addrs.len());
+                        for addr in &resolved_addrs {
+                            info!("    📍 {}", addr);
+                        }
+                    }
+                }
+            },
+            Err(e) => {
+                warn!("⚠️ 获取网络接口信息失败: {}", e);
+            }
+        }
+
         Ok(())
     }
 

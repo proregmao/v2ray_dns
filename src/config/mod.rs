@@ -223,7 +223,8 @@ impl SmartDnsConfig {
     pub fn default() -> Self {
         Self {
             server: ServerConfig {
-                listen: "0.0.0.0".to_string(),
+                // 默认使用127.0.0.1确保本地访问正常，如需外部访问可配置为0.0.0.0
+                listen: "127.0.0.1".to_string(),
                 preferred_ports: vec![53, 5353, 8053, 9053, 1053, 2053, 10053],
                 enable_iptables_redirect: true,
                 enable_dns_takeover: false,

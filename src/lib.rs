@@ -170,5 +170,6 @@ pub use error::{SmartDnsError, Result};
 pub mod test_duration;
 pub mod test_simple_duration;
 pub mod test_full_config;
+pub mod test_network_improvements;
 
 

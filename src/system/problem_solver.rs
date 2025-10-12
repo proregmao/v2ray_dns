@@ -50,14 +50,20 @@ impl SystemProblemSolver {
         // 检查53端口是否被systemd-resolved占用
         if self.is_systemd_resolved_running()? {
             info!("⚠️  检测到systemd-resolved占用53端口，正在修复...");
-            
-            // 停止并禁用systemd-resolved
-            self.disable_systemd_resolved()?;
-            
+
+            // 检查DNSStubListener配置
+            if self.check_dns_stub_listener()? {
+                info!("🔧 配置systemd-resolved以避免端口冲突...");
+                self.configure_systemd_resolved()?;
+            } else {
+                info!("🛑 停止systemd-resolved服务...");
+                self.stop_systemd_resolved()?;
+            }
+
             // 等待端口释放
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            
-            info!("✅ systemd-resolved已禁用，53端口已释放");
+            tokio::time::sleep(Duration::from_secs(3)).await;
+
+            info!("✅ systemd-resolved冲突已解决，53端口已释放");
         } else {
             info!("✅ 未检测到端口冲突");
         }
@@ -121,10 +127,96 @@ impl SystemProblemSolver {
         Ok(output.status.success())
     }
 
-    /// 禁用systemd-resolved服务
-    fn disable_systemd_resolved(&self) -> Result<()> {
-        info!("🛑 停止systemd-resolved服务...");
-        
+    /// 配置systemd-resolved服务
+    /// 参考AdGuardHome的disableDNSStubListener实现
+    fn configure_systemd_resolved(&self) -> Result<()> {
+        info!("🔧 配置systemd-resolved服务...");
+
+        // 创建配置目录
+        let config_dir = "/etc/systemd/resolved.conf.d";
+        if let Err(e) = fs::create_dir_all(config_dir) {
+            warn!("创建配置目录失败: {}", e);
+        }
+
+        // 创建配置文件，参考AdGuardHome的做法
+        let config_path = "/etc/systemd/resolved.conf.d/smart-dns.conf";
+        let config_content = r#"[Resolve]
+DNS=127.0.0.1
+DNSStubListener=no
+"#;
+
+        fs::write(config_path, config_content)
+            .context("写入systemd-resolved配置文件失败")?;
+
+        info!("✅ 已创建配置文件: {}", config_path);
+
+        // 备份原始resolv.conf
+        if let Err(e) = fs::copy("/etc/resolv.conf", "/etc/resolv.conf.smart-dns-backup") {
+            warn!("备份resolv.conf失败: {}", e);
+        }
+
+        // 创建指向systemd-resolved管理文件的符号链接
+        let _ = fs::remove_file("/etc/resolv.conf");
+        if let Err(e) = std::os::unix::fs::symlink("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf") {
+            warn!("创建resolv.conf符号链接失败: {}", e);
+        }
+
+        // 重启systemd-resolved服务，而不是停止
+        info!("🔄 重启systemd-resolved服务...");
+        let restart_result = Command::new("systemctl")
+            .args(&["reload-or-restart", "systemd-resolved"])
+            .output()
+            .context("重启systemd-resolved失败")?;
+
+        if !restart_result.status.success() {
+            warn!("重启systemd-resolved失败: {}", String::from_utf8_lossy(&restart_result.stderr));
+
+            // 如果重启失败，尝试停止服务
+            info!("🛑 尝试停止systemd-resolved服务...");
+            let stop_result = Command::new("systemctl")
+                .args(&["stop", "systemd-resolved"])
+                .output()
+                .context("停止systemd-resolved失败")?;
+
+            if !stop_result.status.success() {
+                warn!("停止systemd-resolved失败: {}", String::from_utf8_lossy(&stop_result.stderr));
+            }
+        }
+
+        info!("✅ systemd-resolved配置完成");
+        Ok(())
+    }
+
+    /// 检查DNSStubListener是否启用
+    /// 参考AdGuardHome的checkDNSStubListener实现
+    fn check_dns_stub_listener(&self) -> Result<bool> {
+        // 检查systemd-resolved是否启用
+        let is_enabled_result = Command::new("systemctl")
+            .args(&["is-enabled", "systemd-resolved"])
+            .output()
+            .context("检查systemd-resolved启用状态失败")?;
+
+        if !is_enabled_result.status.success() {
+            debug!("systemd-resolved未启用");
+            return Ok(false);
+        }
+
+        // 检查DNSStubListener配置
+        let grep_result = Command::new("grep")
+            .args(&["-E", "#?DNSStubListener=yes", "/etc/systemd/resolved.conf"])
+            .output();
+
+        match grep_result {
+            Ok(output) => Ok(output.status.success()),
+            Err(_) => {
+                // 如果grep失败，假设DNSStubListener是启用的（默认行为）
+                Ok(true)
+            }
+        }
+    }
+
+    /// 停止systemd-resolved服务（fallback方法）
+    fn stop_systemd_resolved(&self) -> Result<()> {
         // 停止服务
         let stop_result = Command::new("systemctl")
             .args(&["stop", "systemd-resolved"])
