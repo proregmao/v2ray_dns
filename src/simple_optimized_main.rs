@@ -8,12 +8,12 @@ use clap::{Arg, Command};
 use tokio::signal;
 use tokio::sync::RwLock;
 use tokio::time::{interval, sleep};
-use tracing::{info, warn, error, debug};
+use tracing::{info, warn, error};
 use anyhow::{Result, Context};
 
 use smart_dns_server::config::SmartDnsConfig;
 use smart_dns_server::utils::logging;
-use smart_dns_server::system::signal_handler::SignalHandler;
+
 use smart_dns_server::stats::metrics::StatsManager;
 use smart_dns_server::dns::simple_server::SimpleDnsServer;
 use smart_dns_server::cache::safe_cache::SafeDnsCache;
@@ -97,7 +97,7 @@ async fn main() -> Result<()> {
     }
 
     // 初始化日志系统
-    logging::init_logging(&config.logging)?;
+    logging::init_logging()?;
 
     info!("🚀 启动简化优化DNS服务器 v0.2.0");
     info!("📖 配置文件: {}", config_path);
@@ -120,11 +120,8 @@ async fn main() -> Result<()> {
     setup_signal_handlers(running.clone()).await?;
 
     // 创建简单DNS服务器（使用现有的可靠实现）
-    let dns_server = SimpleDnsServer::new(
-        config.server.preferred_ports[0],
-        config.server.enable_iptables_redirect,
-        config.server.enable_dns_takeover,
-    ).await.context("创建DNS服务器失败")?;
+    let dns_server = SimpleDnsServer::new(config.clone())
+        .await.context("创建DNS服务器失败")?;
 
     app_state.dns_server = Some(dns_server);
 

@@ -47,7 +47,7 @@ impl ReliableDnsServer {
 
     /// 启动DNS服务器
     pub async fn start(&mut self) -> Result<()> {
-        let addr = format!("127.0.0.1:{}", self.port);
+        let addr = format!("{}:{}", self.config.server.listen, self.port);
         let socket = UdpSocket::bind(&addr).await
             .context(format!("绑定地址失败: {}", addr))?;
         

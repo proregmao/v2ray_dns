@@ -32,189 +32,7 @@ pub use dns::server::SmartDnsServer;
 pub use dns::handler::DnsRequestHandler;
 
 /// 配置管理模块
-pub mod config {
-    use serde::{Deserialize, Serialize};
-    use std::collections::HashMap;
-    use std::time::Duration;
-
-    /// 智能DNS服务器配置
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct SmartDnsConfig {
-        /// 服务器配置
-        pub server: ServerConfig,
-        /// 路由配置
-        pub routing: RoutingConfig,
-        /// 上游DNS配置
-        pub upstream: UpstreamConfig,
-        /// 缓存配置
-        pub cache: CacheConfig,
-        /// 日志配置
-        pub logging: LoggingConfig,
-    }
-
-    /// 服务器配置
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct ServerConfig {
-        /// 监听地址
-        pub listen: String,
-        /// 首选端口列表
-        pub preferred_ports: Vec<u16>,
-        /// 是否启用iptables重定向
-        pub enable_iptables_redirect: bool,
-        /// 是否自动接管系统DNS设置
-        pub enable_dns_takeover: bool,
-        /// 工作线程数
-        pub worker_threads: Option<usize>,
-        /// 请求超时时间
-        pub request_timeout: Duration,
-    }
-
-    /// 路由配置
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct RoutingConfig {
-        /// 是否启用智能分流
-        pub smart_routing_enabled: bool,
-        /// 自定义规则
-        pub custom_rules: Vec<CustomRule>,
-        /// 是否启用期望IP检查
-        pub expected_ip_check: bool,
-    }
-
-    /// 自定义规则
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct CustomRule {
-        /// 规则模式
-        pub pattern: String,
-        /// 规则类型
-        pub rule_type: String,
-        /// DNS类型
-        pub dns_type: String,
-        /// 优先级
-        pub priority: i32,
-    }
-
-    /// DNS服务器信息
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct DnsServerInfo {
-        /// 服务器地址
-        pub server: String,
-        /// 服务器名称
-        pub name: String,
-        /// 协议类型
-        pub protocol: String,
-        /// 优先级
-        pub priority: u32,
-    }
-
-    /// 上游DNS配置
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct UpstreamConfig {
-        /// 直连DNS服务器（保持原有格式）
-        pub direct_dns: Vec<String>,
-        /// 远程DNS服务器（保持原有格式）
-        pub remote_dns: Vec<String>,
-        /// 查询超时时间
-        pub timeout: Duration,
-        /// 重试次数
-        pub retry_count: u32,
-    }
-
-    /// 缓存配置
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct CacheConfig {
-        /// 是否启用缓存
-        pub enabled: bool,
-        /// 缓存大小
-        pub size: usize,
-        /// 缓存TTL
-        pub ttl: Duration,
-    }
-
-    /// 日志配置
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct LoggingConfig {
-        /// 日志级别
-        pub level: String,
-        /// 是否启用文件日志
-        pub file_enabled: bool,
-        /// 日志文件路径
-        pub file_path: Option<String>,
-        /// 是否使用JSON格式
-        pub json_format: bool,
-        /// 是否显示目标
-        pub show_target: bool,
-        /// 是否显示线程
-        pub show_thread: bool,
-        /// 是否显示位置
-        pub show_location: bool,
-        /// 是否启用颜色
-        pub enable_color: bool,
-    }
-
-    impl Default for SmartDnsConfig {
-        fn default() -> Self {
-            Self {
-                server: ServerConfig {
-                    listen: "0.0.0.0".to_string(),
-                    preferred_ports: vec![53, 5353, 8053, 9053, 1053, 2053, 10053],
-                    enable_iptables_redirect: true,
-                    enable_dns_takeover: false,
-                    worker_threads: None,
-                    request_timeout: Duration::from_secs(5),
-                },
-                routing: RoutingConfig {
-                    smart_routing_enabled: true,
-                    custom_rules: Vec::new(),
-                    expected_ip_check: true,
-                },
-                upstream: UpstreamConfig {
-                    direct_dns: vec![
-                        "223.5.5.5:53".to_string(),
-                        "223.6.6.6:53".to_string(),
-                        "119.29.29.29:53".to_string(),
-                    ],
-                    remote_dns: vec![
-                        "1.1.1.1:53".to_string(),
-                        "208.67.222.222:53".to_string(),
-                    ],
-                    timeout: Duration::from_secs(5),
-                    retry_count: 2,
-                },
-                cache: CacheConfig {
-                    enabled: true,
-                    size: 10000,
-                    ttl: Duration::from_secs(300),
-                },
-                logging: LoggingConfig {
-                    level: "info".to_string(),
-                    file_enabled: false,
-                    file_path: None,
-                    json_format: false,
-                    show_target: true,
-                    show_thread: false,
-                    show_location: false,
-                    enable_color: true,
-                },
-            }
-        }
-    }
-
-    impl SmartDnsConfig {
-        /// 从YAML文件加载配置
-        pub fn from_file(path: &str) -> anyhow::Result<Self> {
-            let content = std::fs::read_to_string(path)?;
-            let config: Self = serde_yaml::from_str(&content)?;
-            Ok(config)
-        }
-
-        /// 保存配置到YAML文件
-        pub fn save_to_file(&self, path: &str) -> anyhow::Result<()> {
-            let content = serde_yaml::to_string(self)?;
-            std::fs::write(path, content)?;
-            Ok(())
-        }
-    }
-}
+pub mod config;
 
 /// 系统管理模块
 pub mod system {
@@ -222,12 +40,14 @@ pub mod system {
     pub mod iptables;
     pub mod dns_manager;
     pub mod signal_handler;
+    pub mod problem_solver;
 
     // 重新导出主要类型
     pub use port_manager::PortManager;
     pub use iptables::IptablesManager;
     pub use dns_manager::LinuxDnsManager;
     pub use signal_handler::SignalHandler;
+    pub use problem_solver::{SystemProblemSolver, SystemInfo};
 }
 
 /// DNS服务器核心模块
@@ -241,7 +61,7 @@ pub mod dns {
     pub use server::SmartDnsServer;
     pub use simple_server::SimpleDnsServer;
     pub use handler::DnsRequestHandler;
-    pub use optimized_server::OptimizedDnsServer;
+    pub use optimized_server::{OptimizedDnsServer, OptimizedServerConfig};
 }
 
 /// 域名分类器模块
@@ -259,10 +79,12 @@ pub mod classifier {
 pub mod upstream {
     pub mod manager;
     pub mod pool;
+    pub mod encrypted_dns;
 
     // 重新导出主要类型
     pub use manager::UpstreamDnsManager;
     pub use pool::UpstreamPool;
+    pub use encrypted_dns::{EncryptedDnsClient, EncryptedDnsType, EncryptedDnsFactory, EncryptedDnsConfig};
 }
 
 /// 期望IP验证器模块
@@ -343,5 +165,10 @@ pub mod error {
 
 // 重新导出错误类型
 pub use error::{SmartDnsError, Result};
+
+// 测试模块
+pub mod test_duration;
+pub mod test_simple_duration;
+pub mod test_full_config;
 
 

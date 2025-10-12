@@ -8,13 +8,15 @@ use clap::{Arg, Command};
 use tokio::signal;
 use tokio::sync::RwLock;
 use tokio::time::{interval, sleep};
-use tracing::{info, warn, error, debug};
+use tracing::{info, warn, error};
 use anyhow::{Result, Context};
 
 use smart_dns_server::config::SmartDnsConfig;
 use smart_dns_server::utils::logging;
-use smart_dns_server::system::signal_handler::SignalHandler;
+
 use smart_dns_server::stats::metrics::StatsManager;
+use smart_dns_server::dns::OptimizedDnsServer;
+use smart_dns_server::dns::optimized_server::OptimizedServerConfig;
 
 /// 应用程序状态
 struct AppState {
@@ -105,7 +107,7 @@ async fn main() -> Result<()> {
     }
 
     // 初始化日志系统
-    logging::init_logging(&config.logging)?;
+    logging::init_logging()?;
 
     info!("🚀 启动优化的智能DNS服务器 v0.2.0");
     info!("📖 配置文件: {}", config_path);
@@ -137,7 +139,7 @@ async fn main() -> Result<()> {
         cache_size: config.cache.size,
         cache_ttl: config.cache.ttl,
         upstream_timeout: config.upstream.timeout,
-        retry_count: config.upstream.retry_count,
+        retry_count: config.upstream.retry_count as usize,
     };
 
     // 创建并启动DNS服务器

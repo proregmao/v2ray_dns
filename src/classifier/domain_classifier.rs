@@ -83,7 +83,9 @@ impl DomainClassifier {
         // 精确域名匹配
         let domestic_domains = vec![
             "baidu.com",
-            "qq.com", 
+            "hao123.com",
+            "www.hao123.com",
+            "qq.com",
             "taobao.com",
             "tmall.com",
             "jd.com",
@@ -124,7 +126,8 @@ impl DomainClassifier {
         // 关键词规则
         let domestic_keywords = vec![
             "baidu",
-            "tencent", 
+            "hao123",
+            "tencent",
             "alibaba",
             "taobao",
             "tmall",

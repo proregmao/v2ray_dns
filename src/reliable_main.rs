@@ -12,8 +12,8 @@ use anyhow::{Result, Context};
 mod reliable_dns_server;
 use reliable_dns_server::ReliableDnsServer;
 use smart_dns_server::config::SmartDnsConfig;
-
 use smart_dns_server::utils::logging;
+use smart_dns_server::system::SystemProblemSolver;
 
 /// 全局运行状态
 static RUNNING: AtomicBool = AtomicBool::new(true);
@@ -78,6 +78,25 @@ async fn main() -> Result<()> {
     info!("📋 配置信息:");
     info!("   直连DNS: {:?}", config.upstream.direct_dns);
     info!("   远程DNS: {:?}", config.upstream.remote_dns);
+
+    // 🔧 系统问题检测和自动修复
+    let config_arc = Arc::new(config.clone());
+    let problem_solver = SystemProblemSolver::new(config_arc.clone());
+
+    info!("🔍 开始系统环境检测和自动修复...");
+    if let Err(e) = problem_solver.detect_and_fix_all_problems().await {
+        warn!("⚠️ 系统问题修复失败: {}", e);
+        warn!("   程序将继续运行，但可能存在功能问题");
+    } else {
+        info!("✅ 系统环境检测和修复完成");
+    }
+
+    // 显示系统信息
+    let system_info = problem_solver.get_system_info();
+    info!("📊 系统状态:");
+    info!("   systemd-resolved: {}", if system_info.systemd_resolved_active { "运行中" } else { "已停止" });
+    info!("   端口53可用: {}", if system_info.port_53_available { "是" } else { "否" });
+    info!("   DNS配置: {}", system_info.resolv_conf_content.lines().next().unwrap_or("未知"));
     info!("   缓存: {} (大小: {})",
           if config.cache.enabled { "启用" } else { "禁用" },
           config.cache.size);

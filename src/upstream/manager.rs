@@ -4,24 +4,40 @@
 
 use std::net::SocketAddr;
 use std::time::Duration;
+use std::sync::Mutex;
 use tokio::net::UdpSocket;
 use tokio::time::timeout;
 use tracing::{info, warn, debug, error};
 use anyhow::{Result, Context};
 use trust_dns_proto::op::Message;
 use trust_dns_proto::serialize::binary::{BinDecodable, BinEncodable};
+use trust_dns_proto::rr::RecordType;
 
 use crate::config::UpstreamConfig;
+use crate::upstream::encrypted_dns::{EncryptedDnsClient, EncryptedDnsFactory};
+
+/// DNS服务器类型
+#[derive(Debug, Clone)]
+pub enum DnsServerType {
+    /// 普通UDP DNS服务器
+    Plain(SocketAddr),
+    /// DoH服务器
+    DoH(String),
+    /// DoT服务器
+    DoT(String),
+}
 
 /// 上游DNS管理器
 #[derive(Debug)]
 pub struct UpstreamDnsManager {
     /// 配置
     config: UpstreamConfig,
-    /// 直连DNS服务器地址
-    direct_servers: Vec<SocketAddr>,
-    /// 远程DNS服务器地址
-    remote_servers: Vec<SocketAddr>,
+    /// 直连DNS服务器
+    direct_servers: Vec<DnsServerType>,
+    /// 远程DNS服务器
+    remote_servers: Vec<DnsServerType>,
+    /// 加密DNS客户端缓存
+    encrypted_clients: Mutex<std::collections::HashMap<String, EncryptedDnsClient>>,
 }
 
 impl UpstreamDnsManager {
@@ -29,32 +45,45 @@ impl UpstreamDnsManager {
     pub fn new(config: UpstreamConfig) -> Result<Self> {
         info!("🌐 创建上游DNS管理器");
 
-        // 解析直连DNS服务器地址
-        let direct_servers = Self::parse_server_addresses(&config.direct_dns)?;
+        // 解析直连DNS服务器
+        let direct_servers = Self::parse_servers(&config.direct_dns)?;
         info!("✅ 直连DNS服务器: {:?}", direct_servers);
 
-        // 解析远程DNS服务器地址
-        let remote_servers = Self::parse_server_addresses(&config.remote_dns)?;
+        // 解析远程DNS服务器
+        let remote_servers = Self::parse_servers(&config.remote_dns)?;
         info!("✅ 远程DNS服务器: {:?}", remote_servers);
 
         Ok(Self {
             config,
             direct_servers,
             remote_servers,
+            encrypted_clients: Mutex::new(std::collections::HashMap::new()),
         })
     }
 
-    /// 解析服务器地址
-    fn parse_server_addresses(servers: &[String]) -> Result<Vec<SocketAddr>> {
-        let mut addresses = Vec::new();
-        
+    /// 解析服务器配置
+    fn parse_servers(servers: &[String]) -> Result<Vec<DnsServerType>> {
+        let mut parsed_servers = Vec::new();
+
         for server in servers {
-            let addr = server.parse::<SocketAddr>()
-                .context(format!("解析DNS服务器地址失败: {}", server))?;
-            addresses.push(addr);
+            let server_type = if server.starts_with("https://") {
+                // DoH服务器
+                info!("🔒 检测到DoH服务器: {}", server);
+                DnsServerType::DoH(server.clone())
+            } else if server.starts_with("tls://") {
+                // DoT服务器
+                info!("🔒 检测到DoT服务器: {}", server);
+                DnsServerType::DoT(server.clone())
+            } else {
+                // 普通DNS服务器
+                let addr = server.parse::<SocketAddr>()
+                    .context(format!("解析DNS服务器地址失败: {}", server))?;
+                DnsServerType::Plain(addr)
+            };
+            parsed_servers.push(server_type);
         }
-        
-        Ok(addresses)
+
+        Ok(parsed_servers)
     }
 
     /// 查询DNS
@@ -62,20 +91,175 @@ impl UpstreamDnsManager {
         debug!("🔍 查询DNS，服务器: {:?}", servers);
 
         // 确定使用哪组服务器
-        let server_addresses = if servers == self.config.direct_dns {
+        let server_types = if servers == self.config.direct_dns {
             &self.direct_servers
         } else if servers == self.config.remote_dns {
             &self.remote_servers
         } else {
-            // 解析自定义服务器地址
-            let custom_addresses = Self::parse_server_addresses(servers)?;
-            return self.query_servers(request, &custom_addresses).await;
+            // 解析自定义服务器
+            let custom_servers = Self::parse_servers(servers)?;
+            return self.query_server_types(request, &custom_servers).await;
         };
 
-        self.query_servers(request, server_addresses).await
+        self.query_server_types(request, server_types).await
     }
 
-    /// 查询指定服务器
+    /// 查询指定类型的服务器
+    async fn query_server_types(&self, request: &Message, servers: &[DnsServerType]) -> Result<Message> {
+        let mut last_error = None;
+
+        // 尝试每个服务器
+        for server in servers {
+            debug!("📡 查询DNS服务器: {:?}", server);
+
+            match self.query_single_server_type(request, server).await {
+                Ok(response) => {
+                    debug!("✅ DNS查询成功: {:?}", server);
+                    return Ok(response);
+                }
+                Err(e) => {
+                    warn!("❌ DNS查询失败: {:?}, 错误: {}", server, e);
+                    last_error = Some(e);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| anyhow::anyhow!("没有可用的DNS服务器")))
+    }
+
+    /// 查询单个类型的服务器
+    async fn query_single_server_type(&self, request: &Message, server: &DnsServerType) -> Result<Message> {
+        match server {
+            DnsServerType::Plain(addr) => {
+                self.query_plain_dns(request, *addr).await
+            }
+            DnsServerType::DoH(url) => {
+                self.query_doh(request, url).await
+            }
+            DnsServerType::DoT(url) => {
+                self.query_dot(request, url).await
+            }
+        }
+    }
+
+    /// 查询普通DNS服务器
+    async fn query_plain_dns(&self, request: &Message, server_addr: SocketAddr) -> Result<Message> {
+        // 序列化请求
+        let request_data = request.to_bytes()
+            .context("序列化DNS请求失败")?;
+
+        self.query_single_server(&request_data, server_addr).await
+    }
+
+    /// 查询DoH服务器
+    async fn query_doh(&self, request: &Message, url: &str) -> Result<Message> {
+        // 获取或创建加密DNS客户端
+        let client = {
+            let mut clients = self.encrypted_clients.lock().unwrap();
+            if !clients.contains_key(url) {
+                let client = EncryptedDnsFactory::from_url(url, self.config.timeout)?;
+                clients.insert(url.to_string(), client);
+            }
+            clients.get(url).unwrap().clone()
+        };
+
+        // 提取查询信息
+        let queries = request.queries();
+        if queries.is_empty() {
+            return Err(anyhow::anyhow!("DNS请求中没有查询"));
+        }
+
+        let query = &queries[0];
+        let domain = query.name().to_string();
+        let record_type = query.query_type();
+
+        // 使用DoH查询
+        let ips = client.query(&domain, record_type).await
+            .context("DoH查询失败")?;
+
+        // 构建响应
+        self.build_response_from_ips(request, &ips, record_type)
+    }
+
+    /// 查询DoT服务器
+    async fn query_dot(&self, request: &Message, url: &str) -> Result<Message> {
+        // 获取或创建加密DNS客户端
+        let client = {
+            let mut clients = self.encrypted_clients.lock().unwrap();
+            if !clients.contains_key(url) {
+                let client = EncryptedDnsFactory::from_url(url, self.config.timeout)?;
+                clients.insert(url.to_string(), client);
+            }
+            clients.get(url).unwrap().clone()
+        };
+
+        // 提取查询信息
+        let queries = request.queries();
+        if queries.is_empty() {
+            return Err(anyhow::anyhow!("DNS请求中没有查询"));
+        }
+
+        let query = &queries[0];
+        let domain = query.name().to_string();
+        let record_type = query.query_type();
+
+        // 使用DoT查询
+        let ips = client.query(&domain, record_type).await
+            .context("DoT查询失败")?;
+
+        // 构建响应
+        self.build_response_from_ips(request, &ips, record_type)
+    }
+
+    /// 从IP地址构建DNS响应
+    fn build_response_from_ips(&self, request: &Message, ips: &[std::net::IpAddr], record_type: RecordType) -> Result<Message> {
+        use trust_dns_proto::op::{Header, OpCode, ResponseCode};
+        use trust_dns_proto::rr::{Record, RData};
+
+        let mut response = Message::new();
+        let mut header = Header::new();
+
+        header.set_id(request.id());
+        header.set_message_type(trust_dns_proto::op::MessageType::Response);
+        header.set_op_code(OpCode::Query);
+        header.set_response_code(ResponseCode::NoError);
+        header.set_authoritative(false);
+        header.set_recursion_desired(request.recursion_desired());
+        header.set_recursion_available(true);
+
+        response.set_header(header);
+
+        // 添加查询部分
+        for query in request.queries() {
+            response.add_query(query.clone());
+        }
+
+        // 添加答案记录
+        if let Some(query) = request.queries().first() {
+            for ip in ips {
+                let rdata = match (ip, record_type) {
+                    (std::net::IpAddr::V4(ipv4), RecordType::A) => {
+                        RData::A(trust_dns_proto::rr::rdata::A(*ipv4))
+                    }
+                    (std::net::IpAddr::V6(ipv6), RecordType::AAAA) => {
+                        RData::AAAA(trust_dns_proto::rr::rdata::AAAA(*ipv6))
+                    }
+                    _ => continue, // 跳过不匹配的记录类型
+                };
+
+                let record = Record::from_rdata(
+                    query.name().clone(),
+                    300, // TTL
+                    rdata,
+                );
+                response.add_answer(record);
+            }
+        }
+
+        Ok(response)
+    }
+
+    /// 查询指定服务器（保留原有方法用于普通DNS）
     async fn query_servers(&self, request: &Message, servers: &[SocketAddr]) -> Result<Message> {
         let mut last_error = None;
 
@@ -126,22 +310,13 @@ impl UpstreamDnsManager {
         Ok(response)
     }
 
-    /// 并发查询多个服务器
+    /// 并发查询多个服务器（暂时禁用，使用单一查询）
     pub async fn query_concurrent(&self, request: &Message, servers: &[String]) -> Result<Vec<Message>> {
         debug!("🚀 并发查询DNS，服务器: {:?}", servers);
 
-        // 确定使用哪组服务器
-        let server_addresses = if servers == self.config.direct_dns {
-            &self.direct_servers
-        } else if servers == self.config.remote_dns {
-            &self.remote_servers
-        } else {
-            // 解析自定义服务器地址
-            let custom_addresses = Self::parse_server_addresses(servers)?;
-            return self.query_servers_concurrent(request, &custom_addresses).await;
-        };
-
-        self.query_servers_concurrent(request, server_addresses).await
+        // 暂时使用单一查询，返回单个结果的向量
+        let result = self.query(request, servers).await?;
+        Ok(vec![result])
     }
 
     /// 并发查询指定服务器
@@ -244,17 +419,17 @@ impl UpstreamDnsManager {
             remote_servers: self.remote_servers.len(),
             total_servers: self.direct_servers.len() + self.remote_servers.len(),
             timeout: self.config.timeout,
-            retry_count: self.config.retry_count,
+            retry_count: self.config.retry_count as u32,
         }
     }
 
     /// 获取直连服务器列表
-    pub fn get_direct_servers(&self) -> &[SocketAddr] {
+    pub fn get_direct_servers(&self) -> &[DnsServerType] {
         &self.direct_servers
     }
 
     /// 获取远程服务器列表
-    pub fn get_remote_servers(&self) -> &[SocketAddr] {
+    pub fn get_remote_servers(&self) -> &[DnsServerType] {
         &self.remote_servers
     }
 
@@ -262,9 +437,9 @@ impl UpstreamDnsManager {
     pub fn update_config(&mut self, config: UpstreamConfig) -> Result<()> {
         info!("🔄 更新上游DNS配置");
 
-        // 重新解析服务器地址
-        let direct_servers = Self::parse_server_addresses(&config.direct_dns)?;
-        let remote_servers = Self::parse_server_addresses(&config.remote_dns)?;
+        // 重新解析服务器
+        let direct_servers = Self::parse_servers(&config.direct_dns)?;
+        let remote_servers = Self::parse_servers(&config.remote_dns)?;
 
         self.config = config;
         self.direct_servers = direct_servers;
@@ -296,6 +471,8 @@ mod tests {
             remote_dns: vec!["1.1.1.1:53".to_string(), "8.8.8.8:53".to_string()],
             timeout: Duration::from_secs(5),
             retry_count: 2,
+            health_check_interval: Duration::from_secs(30),
+            pool_size: Some(10),
         }
     }
 
@@ -313,7 +490,7 @@ mod tests {
     #[test]
     fn test_server_address_parsing() {
         let servers = vec!["8.8.8.8:53".to_string(), "1.1.1.1:53".to_string()];
-        let result = UpstreamDnsManager::parse_server_addresses(&servers);
+        let result = UpstreamDnsManager::parse_servers(&servers);
         assert!(result.is_ok());
 
         let addresses = result.unwrap();
@@ -323,7 +500,7 @@ mod tests {
     #[test]
     fn test_invalid_server_address() {
         let servers = vec!["invalid-address".to_string()];
-        let result = UpstreamDnsManager::parse_server_addresses(&servers);
+        let result = UpstreamDnsManager::parse_servers(&servers);
         assert!(result.is_err());
     }
 
@@ -350,6 +527,8 @@ mod tests {
             remote_dns: vec!["8.8.4.4:53".to_string()],
             timeout: Duration::from_secs(3),
             retry_count: 1,
+            health_check_interval: Duration::from_secs(30),
+            pool_size: Some(10),
         };
 
         let result = manager.update_config(new_config);

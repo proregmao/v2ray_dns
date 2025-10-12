@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use anyhow::{Result, Context};
-use tracing::{info, warn};
+use tracing::{info, warn, error};
 
 /// 主配置结构
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,7 +39,7 @@ pub struct ServerConfig {
     /// 工作线程数
     pub worker_threads: Option<usize>,
     /// 请求超时时间
-    #[serde(with = "duration_serde")]
+    #[serde(deserialize_with = "duration_serde::deserialize", serialize_with = "duration_serde::serialize", default = "default_request_timeout")]
     pub request_timeout: Duration,
     /// 最大并发查询数
     pub max_concurrent_queries: Option<usize>,
@@ -79,12 +79,12 @@ pub struct UpstreamConfig {
     /// 远程DNS服务器
     pub remote_dns: Vec<String>,
     /// 查询超时时间
-    #[serde(with = "duration_serde")]
+    #[serde(deserialize_with = "duration_serde::deserialize", serialize_with = "duration_serde::serialize", default = "default_upstream_timeout")]
     pub timeout: Duration,
     /// 重试次数
     pub retry_count: usize,
     /// 健康检查间隔
-    #[serde(with = "duration_serde", default = "default_health_check_interval")]
+    #[serde(deserialize_with = "duration_serde::deserialize", serialize_with = "duration_serde::serialize", default = "default_health_check_interval")]
     pub health_check_interval: Duration,
     /// 连接池大小
     pub pool_size: Option<usize>,
@@ -98,7 +98,7 @@ pub struct CacheConfig {
     /// 缓存大小
     pub size: usize,
     /// 缓存TTL
-    #[serde(with = "duration_serde")]
+    #[serde(deserialize_with = "duration_serde::deserialize", serialize_with = "duration_serde::serialize", default = "default_cache_ttl")]
     pub ttl: Duration,
     /// 是否启用预加载
     pub preload_enabled: Option<bool>,
@@ -135,7 +135,7 @@ pub struct MonitoringConfig {
     /// 监控端口
     pub port: u16,
     /// 统计报告间隔
-    #[serde(with = "duration_serde")]
+    #[serde(deserialize_with = "duration_serde::deserialize", serialize_with = "duration_serde::serialize", default = "default_report_interval")]
     pub report_interval: Duration,
     /// 是否启用Prometheus指标
     pub prometheus_enabled: bool,
@@ -151,7 +151,11 @@ impl SmartDnsConfig {
             .context(format!("读取配置文件失败: {}", path.display()))?;
 
         let config: SmartDnsConfig = serde_yaml::from_str(&content)
-            .context("解析YAML配置失败")?;
+            .map_err(|e| {
+                error!("❌ YAML解析详细错误: {}", e);
+                error!("📄 配置文件内容:\n{}", content);
+                anyhow::anyhow!("解析YAML配置失败: {}", e)
+            })?;
 
         config.validate()?;
         info!("✅ 配置文件加载成功");
@@ -186,13 +190,15 @@ impl SmartDnsConfig {
 
         // 验证上游DNS服务器地址
         for dns in &self.upstream.direct_dns {
-            dns.parse::<std::net::SocketAddr>()
-                .context(format!("无效的直连DNS地址: {}", dns))?;
+            if !Self::is_valid_dns_address(dns) {
+                return Err(anyhow::anyhow!("无效的直连DNS地址: {}", dns));
+            }
         }
 
         for dns in &self.upstream.remote_dns {
-            dns.parse::<std::net::SocketAddr>()
-                .context(format!("无效的远程DNS地址: {}", dns))?;
+            if !Self::is_valid_dns_address(dns) {
+                return Err(anyhow::anyhow!("无效的远程DNS地址: {}", dns));
+            }
         }
 
         // 验证缓存大小
@@ -279,44 +285,117 @@ impl SmartDnsConfig {
         // 例如：命令行参数覆盖配置文件参数
         info!("🔄 合并配置");
     }
+
+    /// 验证DNS地址是否有效（支持普通DNS、DoH、DoT）
+    fn is_valid_dns_address(dns: &str) -> bool {
+        // 检查DoH URL
+        if dns.starts_with("https://") {
+            return dns.parse::<url::Url>().is_ok();
+        }
+
+        // 检查DoT URL
+        if dns.starts_with("tls://") {
+            // 移除tls://前缀并验证主机:端口格式
+            let addr = dns.strip_prefix("tls://").unwrap_or(dns);
+            return addr.parse::<std::net::SocketAddr>().is_ok();
+        }
+
+        // 检查普通DNS地址
+        dns.parse::<std::net::SocketAddr>().is_ok()
+    }
 }
 
 /// Duration序列化辅助模块
 mod duration_serde {
-    use serde::{Deserialize, Deserializer, Serializer};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
     use std::time::Duration;
 
     pub fn serialize<S>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
+        // 序列化为简单的秒数字符串格式
         let secs = duration.as_secs();
-        let nanos = duration.subsec_nanos();
-        
-        let duration_map = serde_json::json!({
-            "secs": secs,
-            "nanos": nanos
-        });
-        
-        duration_map.serialize(serializer)
+        serializer.serialize_str(&format!("{}s", secs))
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<Duration, D::Error>
     where
         D: Deserializer<'de>,
     {
-        #[derive(Deserialize)]
-        struct DurationHelper {
-            secs: u64,
-            nanos: u32,
+        let s = String::deserialize(deserializer)?;
+        parse_duration(&s).map_err(D::Error::custom)
+    }
+
+    /// 解析Duration字符串
+    /// 支持格式: "10s", "5m", "1h", "30ms", "500us", "1000ns"
+    fn parse_duration(s: &str) -> Result<Duration, String> {
+        if s.is_empty() {
+            return Err("Duration string is empty".to_string());
         }
 
-        let helper = DurationHelper::deserialize(deserializer)?;
-        Ok(Duration::new(helper.secs, helper.nanos))
+        let s = s.trim();
+
+        // 尝试解析数字和单位
+        let (num_str, unit) = if s.ends_with("ns") {
+            (&s[..s.len()-2], "ns")
+        } else if s.ends_with("us") || s.ends_with("μs") {
+            (&s[..s.len()-2], "us")
+        } else if s.ends_with("ms") {
+            (&s[..s.len()-2], "ms")
+        } else if s.ends_with('s') {
+            (&s[..s.len()-1], "s")
+        } else if s.ends_with('m') {
+            (&s[..s.len()-1], "m")
+        } else if s.ends_with('h') {
+            (&s[..s.len()-1], "h")
+        } else {
+            // 默认为秒
+            (s, "s")
+        };
+
+        let num: f64 = num_str.parse()
+            .map_err(|_| format!("Invalid number in duration: {}", num_str))?;
+
+        if num < 0.0 {
+            return Err("Duration cannot be negative".to_string());
+        }
+
+        let duration = match unit {
+            "ns" => Duration::from_nanos(num as u64),
+            "us" => Duration::from_micros((num * 1000.0) as u64),
+            "ms" => Duration::from_millis((num * 1000.0) as u64),
+            "s" => Duration::from_secs_f64(num),
+            "m" => Duration::from_secs_f64(num * 60.0),
+            "h" => Duration::from_secs_f64(num * 3600.0),
+            _ => return Err(format!("Unknown duration unit: {}", unit)),
+        };
+
+        Ok(duration)
     }
 }
 
 /// 默认健康检查间隔
 fn default_health_check_interval() -> Duration {
     Duration::from_secs(30)
+}
+
+/// 默认请求超时时间
+fn default_request_timeout() -> Duration {
+    Duration::from_secs(10)
+}
+
+/// 默认上游DNS超时时间
+fn default_upstream_timeout() -> Duration {
+    Duration::from_secs(5)
+}
+
+/// 默认缓存TTL
+fn default_cache_ttl() -> Duration {
+    Duration::from_secs(300)
+}
+
+/// 默认报告间隔
+fn default_report_interval() -> Duration {
+    Duration::from_secs(60)
 }

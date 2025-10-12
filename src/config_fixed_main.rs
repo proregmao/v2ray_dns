@@ -1,11 +1,10 @@
 //! 配置文件修复版本的DNS服务器
 //! 专门测试配置文件硬编码修复效果
 
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::signal;
 use tracing::{info, warn, error};
-use anyhow::{Result, Context};
+use anyhow::Result;
 
 use smart_dns_server::config::SmartDnsConfig;
 use smart_dns_server::utils::logging;
@@ -16,18 +15,7 @@ static RUNNING: AtomicBool = AtomicBool::new(true);
 #[tokio::main]
 async fn main() -> Result<()> {
     // 初始化日志
-    let log_config = smart_dns_server::config::LoggingConfig {
-        level: "info".to_string(),
-        file_enabled: false,
-        file_path: None,
-        json_format: false,
-        show_target: true,
-        show_thread: false,
-        show_location: false,
-        enable_color: true,
-    };
-    
-    logging::init_logging(&log_config)?;
+    logging::init_logging()?;
 
     info!("🚀 启动配置文件修复测试版DNS服务器");
 
@@ -89,43 +77,26 @@ fn display_config_info(config: &SmartDnsConfig) {
     // 上游DNS配置
     info!("🌐 上游DNS配置:");
     
-    // 显示简化配置（向后兼容）
-    if let Some(direct_dns) = &config.upstream.direct_dns_simple {
-        info!("   直连DNS (简化配置): {:?}", direct_dns);
-    }
-    if let Some(remote_dns) = &config.upstream.remote_dns_simple {
-        info!("   远程DNS (简化配置): {:?}", remote_dns);
-    }
-    
-    // 显示详细配置
+    // 显示DNS配置
     if !config.upstream.direct_dns.is_empty() {
-        info!("   直连DNS (详细配置):");
+        info!("   直连DNS:");
         for dns in &config.upstream.direct_dns {
-            info!("     - {}: {} (优先级: {})", dns.name, dns.server, dns.priority);
+            info!("     - {}", dns);
         }
     }
-    
+
     if !config.upstream.remote_dns.is_empty() {
-        info!("   远程DNS (详细配置):");
+        info!("   远程DNS:");
         for dns in &config.upstream.remote_dns {
-            info!("     - {}: {} (优先级: {})", dns.name, dns.server, dns.priority);
+            info!("     - {}", dns);
         }
     }
     
     info!("   查询超时: {:?}", config.upstream.timeout);
     info!("   重试次数: {}", config.upstream.retry_count);
     
-    if let Some(health_check) = config.upstream.health_check_interval {
-        info!("   健康检查间隔: {:?}", health_check);
-    }
-    
-    if let Some(pool_size) = config.upstream.pool_size {
-        info!("   连接池大小: {}", pool_size);
-    }
-    
-    if let Some(strategy) = &config.upstream.load_balance_strategy {
-        info!("   负载均衡策略: {}", strategy);
-    }
+    // 注意：health_check_interval 和 pool_size 字段在当前配置结构中不存在
+    // 这些是扩展字段，在实际配置中可能不可用
     
     // 缓存配置
     info!("🗄️ 缓存配置:");
@@ -153,13 +124,13 @@ async fn test_dns_server_selection(config: &SmartDnsConfig) {
     info!("   远程DNS选择结果: {}", remote_server);
     
     // 验证不再使用硬编码
-    if direct_server.contains("223.5.5.5") && config.upstream.direct_dns_simple.is_some() {
+    if direct_server.contains("223.5.5.5") && !config.upstream.direct_dns.is_empty() {
         info!("   ✅ 直连DNS从配置文件读取（非硬编码）");
     } else if direct_server.contains("223.5.5.5") {
         warn!("   ⚠️ 直连DNS可能仍使用硬编码fallback");
     }
-    
-    if remote_server.contains("1.1.1.1") && config.upstream.remote_dns_simple.is_some() {
+
+    if remote_server.contains("1.1.1.1") && !config.upstream.remote_dns.is_empty() {
         info!("   ✅ 远程DNS从配置文件读取（非硬编码）");
     } else if remote_server.contains("1.1.1.1") {
         warn!("   ⚠️ 远程DNS可能仍使用硬编码fallback");
@@ -168,9 +139,7 @@ async fn test_dns_server_selection(config: &SmartDnsConfig) {
 
 /// 获取直连DNS服务器（模拟可靠DNS服务器的逻辑）
 fn get_direct_dns_server(config: &SmartDnsConfig) -> String {
-    config.upstream.direct_dns_simple.as_ref()
-        .and_then(|dns_list| dns_list.first())
-        .or_else(|| config.upstream.direct_dns.first().map(|dns| &dns.server))
+    config.upstream.direct_dns.first()
         .cloned()
         .unwrap_or_else(|| {
             warn!("⚠️ 未配置直连DNS服务器，使用默认阿里DNS");
@@ -180,9 +149,7 @@ fn get_direct_dns_server(config: &SmartDnsConfig) -> String {
 
 /// 获取远程DNS服务器（模拟可靠DNS服务器的逻辑）
 fn get_remote_dns_server(config: &SmartDnsConfig) -> String {
-    config.upstream.remote_dns_simple.as_ref()
-        .and_then(|dns_list| dns_list.first())
-        .or_else(|| config.upstream.remote_dns.first().map(|dns| &dns.server))
+    config.upstream.remote_dns.first()
         .cloned()
         .unwrap_or_else(|| {
             warn!("⚠️ 未配置远程DNS服务器，使用默认Cloudflare DNS");

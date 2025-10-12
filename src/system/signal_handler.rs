@@ -2,7 +2,7 @@
 //! 
 //! 负责处理系统信号，确保程序优雅退出和资源正确清理
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, RwLock};
 use tokio::signal;
 use tracing::{info, warn, debug, error};
@@ -17,6 +17,16 @@ pub struct SignalHandler {
     shutdown_rx: broadcast::Receiver<()>,
     /// 是否已启动
     started: Arc<RwLock<bool>>,
+}
+
+impl Clone for SignalHandler {
+    fn clone(&self) -> Self {
+        Self {
+            shutdown_tx: self.shutdown_tx.clone(),
+            shutdown_rx: self.shutdown_tx.subscribe(),
+            started: self.started.clone(),
+        }
+    }
 }
 
 impl SignalHandler {
@@ -151,11 +161,12 @@ impl Default for SignalHandler {
 }
 
 /// 优雅关闭管理器
+#[derive(Clone)]
 pub struct GracefulShutdown {
     /// 信号处理器
     signal_handler: SignalHandler,
     /// 清理任务列表
-    cleanup_tasks: Vec<Box<dyn Fn() -> Result<()> + Send + Sync>>,
+    cleanup_tasks: Arc<Mutex<Vec<Box<dyn Fn() -> Result<()> + Send + Sync>>>>,
 }
 
 impl GracefulShutdown {
@@ -163,7 +174,7 @@ impl GracefulShutdown {
     pub fn new() -> Self {
         Self {
             signal_handler: SignalHandler::new(),
-            cleanup_tasks: Vec::new(),
+            cleanup_tasks: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -173,17 +184,26 @@ impl GracefulShutdown {
     }
 
     /// 添加清理任务
-    pub fn add_cleanup_task<F>(&mut self, task: F)
+    pub fn add_cleanup_task<F>(&self, task: F)
     where
         F: Fn() -> Result<()> + Send + Sync + 'static,
     {
-        self.cleanup_tasks.push(Box::new(task));
+        self.cleanup_tasks.lock().unwrap().push(Box::new(task));
     }
 
     /// 等待关闭信号并执行清理
-    pub async fn wait_for_shutdown_and_cleanup(&mut self) -> Result<()> {
+    pub async fn wait_for_shutdown_and_cleanup(&self) -> Result<()> {
         // 等待关闭信号
-        self.signal_handler.wait_for_shutdown().await?;
+        let mut rx = self.signal_handler.shutdown_tx.subscribe();
+        match rx.recv().await {
+            Ok(_) => {
+                info!("🛑 收到关闭信号");
+            }
+            Err(e) => {
+                error!("等待关闭信号失败: {}", e);
+                return Err(anyhow::anyhow!("等待关闭信号失败: {}", e));
+            }
+        }
 
         // 执行清理任务
         self.execute_cleanup().await?;
@@ -193,13 +213,14 @@ impl GracefulShutdown {
 
     /// 执行所有清理任务
     async fn execute_cleanup(&self) -> Result<()> {
-        info!("🧹 开始执行清理任务 ({} 个任务)", self.cleanup_tasks.len());
+        let cleanup_tasks = self.cleanup_tasks.lock().unwrap();
+        info!("🧹 开始执行清理任务 ({} 个任务)", cleanup_tasks.len());
 
         let mut errors = Vec::new();
 
-        for (i, task) in self.cleanup_tasks.iter().enumerate() {
-            debug!("执行清理任务 {}/{}", i + 1, self.cleanup_tasks.len());
-            
+        for (i, task) in cleanup_tasks.iter().enumerate() {
+            debug!("执行清理任务 {}/{}", i + 1, cleanup_tasks.len());
+
             if let Err(e) = task() {
                 error!("清理任务 {} 失败: {}", i + 1, e);
                 errors.push(e);
@@ -261,7 +282,7 @@ mod tests {
         handler.start().await.unwrap();
 
         // 在另一个任务中触发关闭
-        let handler_clone = handler.signal_handler.clone();
+        let handler_clone = handler.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             handler_clone.trigger_shutdown().await.unwrap();
@@ -288,7 +309,7 @@ mod tests {
         shutdown.start().await.unwrap();
 
         // 触发关闭
-        let shutdown_clone = shutdown.signal_handler.clone();
+        let shutdown_clone = shutdown.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             shutdown_clone.trigger_shutdown().await.unwrap();
